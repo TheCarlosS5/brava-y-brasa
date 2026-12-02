@@ -1,0 +1,235 @@
+{
+  "info": {
+    "name": "Brava & Brasa — API Restaurante (ADSO)",
+    "description": "Colección REST para probar Autenticación JWT, Menú, Mesas, Comandas, Cocina KDS y Administración.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Salud",
+      "item": [
+        {
+          "name": "Health Check MySQL",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Autenticacion",
+      "item": [
+        {
+          "name": "Login Admin (guarda token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.token) { pm.collectionVariables.set('token', data.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@restaurante.local\",\n  \"password\": \"123456\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login Mesero (guarda token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.token) { pm.collectionVariables.set('token', data.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"mesero@restaurante.local\",\n  \"password\": \"123456\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login Cocina (guarda token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.token) { pm.collectionVariables.set('token', data.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"cocina@restaurante.local\",\n  \"password\": \"123456\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Perfil Actual (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Menu y Categorias",
+      "item": [
+        {
+          "name": "Listar Categorias",
+          "request": { "method": "GET", "url": "{{baseUrl}}/menu/categories" }
+        },
+        {
+          "name": "Listar Menu Completo",
+          "request": { "method": "GET", "url": "{{baseUrl}}/menu" }
+        },
+        {
+          "name": "Alternar Disponibilidad de Platillo",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"is_available\": false\n}" },
+            "url": "{{baseUrl}}/menu/1/availability"
+          }
+        },
+        {
+          "name": "Crear Platillo (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": 1,\n  \"name\": \"Pizza Caprese Especial\",\n  \"description\": \"Tomate heirloom, burrata fresca y pesto de albahaca.\",\n  \"price\": 19.0,\n  \"prep_time_minutes\": 14,\n  \"is_available\": true,\n  \"is_featured\": false,\n  \"video_key\": \"pizza\"\n}"
+            },
+            "url": "{{baseUrl}}/menu"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mesas y Pedidos",
+      "item": [
+        {
+          "name": "Listar Mesas",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/tables"
+          }
+        },
+        {
+          "name": "Cambiar Estado de Mesa",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"reserved\"\n}" },
+            "url": "{{baseUrl}}/tables/3/status"
+          }
+        },
+        {
+          "name": "Crear Comanda (Mesero/Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"table_id\": 3,\n  \"customer_notes\": \"Servir entrada primero\",\n  \"items\": [\n    { \"menu_item_id\": 1, \"quantity\": 1, \"notes\": \"Bien horneada\" },\n    { \"menu_item_id\": 13, \"quantity\": 2 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "Cola Activa Cocina KDS",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/orders/kitchen/queue"
+          }
+        },
+        {
+          "name": "Avanzar Estado de Comanda",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"preparing\",\n  \"note\": \"Entro a estacion caliente\"\n}" },
+            "url": "{{baseUrl}}/orders/1/status"
+          }
+        },
+        {
+          "name": "Avanzar Estado de Platillo en KDS",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"item_status\": \"ready\"\n}" },
+            "url": "{{baseUrl}}/orders/1/items/1/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Administracion",
+      "item": [
+        {
+          "name": "Resumen KPI y Auditoria (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/admin/summary"
+          }
+        }
+      ]
+    }
+  ]
+}
