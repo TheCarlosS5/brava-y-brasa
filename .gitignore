@@ -1,0 +1,18 @@
+# Dependencias Node
+node_modules/
+server/node_modules/
+client/node_modules/
+
+# Variables de entorno y secretos locales
+.env
+server/.env
+client/.env
+
+# Compilados y cachés
+client/dist/
+*.log
+npm-debug.log*
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db

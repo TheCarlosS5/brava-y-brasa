@@ -1,0 +1,20 @@
+{
+  "name": "proyecto-restaurante",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistema de pedidos para restaurantes (React + Node.js + MySQL + M3 Expressive + GSAP)",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c yellow,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "test": "npm --prefix server test",
+    "qa:e2e": "node scripts/verify-e2e.mjs",
+    "qa:smoke": "node scripts/smoke-prod.mjs",
+    "db:init": "node server/src/scripts/initDb.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
