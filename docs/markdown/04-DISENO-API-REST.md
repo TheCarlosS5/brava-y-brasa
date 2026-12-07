@@ -1,165 +1,137 @@
-# 04. Diseño de API REST y Tiempo Real (SSE)
+# 04 — Diseño de API RESTful y Canal SSE (27 Endpoints — v2.0)
 
-**Base URL Desarrollo:** `http://localhost:4000/api` (o vía proxy de Vite en `http://localhost:5173/api`)  
-**Formato:** JSON (`Content-Type: application/json`)  
-**Autenticación:** Bearer JWT (`Authorization: Bearer <token>`)
+**Autor / Aprendiz:** Carlos Stiven Gutiérrez Ramírez (`@TheCarlosS5`)  
+**Programa:** Tecnología en Análisis y Desarrollo de Software (ADSO) — SENA  
+**Ficha:** `3407799`  
+**Fecha:** Diciembre de 2026 (`2026-12`)  
+**Repositorio GitHub:** `https://github.com/TheCarlosS5/brava-y-brasa`
 
 ---
 
-## 1. Convenciones de Respuesta y Errores
+## 1. Convenciones Generales, Seguridad y Cabeceras
 
-### Éxito
-Todas las respuestas devuelven `"ok": true` más el recurso correspondiente:
+- **Base URL Local:** `http://localhost:4000/api` (o vía proxy Vite en `http://localhost:5173/api`).
+- **Formato de Respuesta:** JSON UTF-8 con sobre estándar:
+  - Éxito: `{ "ok": true, "data": ... }` (o propiedades planas en `/health` y `/auth/config`).
+  - Error: `{ "ok": false, "error": "Mensaje descriptivo", "details"?: [...] }`.
+- **Cabeceras de Seguridad (Helmet):** `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, supresión estricta de `X-Powered-By`.
+- **Idempotencia (`POST /api/orders`):** Cabecera opcional recomendada `Idempotency-Key: <uuid-v4>`. Si la clave ya existe en `orders.idempotency_key`, el servidor retorna el pedido original sin duplicar registros.
+- **Control de Tasa (*Rate Limiting*):**
+
+| Ámbito | Ventana | Límite | Cabeceras Emitidas | Código Exceso |
+|---|---|---|---|---|
+| **API General (`/api/*`)** | 15 minutos | 300 req / IP | `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` | `429` |
+| **Autenticación (`POST /api/auth/login`)** | 15 minutos | 20 req / IP | `RateLimit-Limit`, `RateLimit-Remaining`, `Retry-After` | `429` |
+
+---
+
+## 2. Catálogo Completo de Endpoints (27 Endpoints: 26 REST + 1 SSE)
+
+### 2.1 Infraestructura y Tiempo Real (2)
+| # | Método | Ruta | Público | Roles Permitidos | Descripción |
+|---|---|---|---|---|---|
+| 1 | `GET` | `/api/health` | Sí | Todos | Verifica conectividad con MySQL (`SELECT 1`) y marca temporal `2026-12-...`. |
+| 2 | `GET` | `/api/events` | No (`401`) | `admin`, `waiter`, `kitchen` | Canal **SSE** (`text/event-stream`). Requiere `?ticket=<uuid>` efímero (o Bearer JWT en pruebas). |
+
+### 2.2 Autenticación y Configuración (4)
+| # | Método | Ruta | Público | Roles Permitidos | Descripción |
+|---|---|---|---|---|---|
+| 3 | `GET` | `/api/auth/config` | Sí | Todos | Retorna `{ ok: true, demoLoginEnabled, taxRate }`. |
+| 4 | `POST` | `/api/auth/login` | Sí | Todos | Autentica email/contraseña con `bcryptjs` y retorna JWT (8h) + perfil. |
+| 5 | `GET` | `/api/auth/me` | **No (`401`)** | `admin`, `waiter`, `kitchen` | Retorna perfil actualizado del usuario autenticado (`Bearer <jwt>`). |
+| 6 | `POST` | `/api/auth/sse-ticket` | No (`401`) | `admin`, `waiter`, `kitchen` | Emite un ticket efímero de un solo uso (TTL 30 s) para abrir `GET /api/events`. |
+
+### 2.3 Menú y Categorías (9)
+| # | Método | Ruta | Público | Roles Permitidos | Descripción |
+|---|---|---|---|---|---|
+| 7 | `GET` | `/api/menu/categories` | Sí | Todos | Lista categorías activas ordenadas por `display_order`. |
+| 8 | `GET` | `/api/menu` | Sí | Todos | Lista platillos filtrables por `categoryId`, `search`, `featured`, `available`. Retorna `400` si `categoryId=abc`. |
+| 9 | `POST` | `/api/menu/categories` | No (`401`) | `admin` | Crea una nueva categoría y emite `menu.updated`. |
+| 10 | `PUT` | `/api/menu/categories/:id` | No (`401`) | `admin` | Actualiza categoría existente (`409` si slug/nombre duplicado). |
+| 11 | `DELETE` | `/api/menu/categories/:id` | No (`401`) | `admin` | Elimina categoría sin platillos (`409` si tiene ítems asociados). |
+| 12 | `POST` | `/api/menu/items` | No (`401`) | `admin` | Crea platillo validando `price > 0` (ej. `19.99`) y `prep_time_minutes`. |
+| 13 | `PUT` | `/api/menu/items/:id` | No (`401`) | `admin` | Actualiza datos completos de un platillo. |
+| 14 | `PATCH` | `/api/menu/items/:id/availability` | No (`401`) | `admin` | Alterna `is_available` (`true`/`false`) y notifica por SSE. |
+| 15 | `DELETE` | `/api/menu/items/:id` | No (`401`) | `admin` | Elimina platillo (`409` si está referenciado en órdenes históricas). |
+
+### 2.4 Mesas del Restaurante (5)
+| # | Método | Ruta | Público | Roles Permitidos | Descripción |
+|---|---|---|---|---|---|
+| 16 | `GET` | `/api/tables` | No (`401`) | `admin`, `waiter`, `kitchen` | Lista las mesas ordenadas por zona y código. |
+| 17 | `POST` | `/api/tables` | No (`401`) | `admin` | Crea nueva mesa (`table_number`, `capacity` `1..20`, `zone`). |
+| 18 | `PUT` | `/api/tables/:id` | No (`401`) | `admin` | Edita número, capacidad y zona de una mesa existente. |
+| 19 | `PATCH` | `/api/tables/:id/status` | No (`401`) | `admin`, `waiter` | Cambia estado (`available`, `occupied`, `reserved`, `cleaning`) y emite `table.status_changed`. |
+| 20 | `DELETE` | `/api/tables/:id` | No (`401`) | `admin` | Elimina mesa sin historial de pedidos (`409` si tiene órdenes). |
+
+### 2.5 Pedidos y Cocina KDS (6)
+| # | Método | Ruta | Público | Roles Permitidos | Descripción |
+|---|---|---|---|---|---|
+| 21 | `GET` | `/api/orders` | No (`401`) | `admin`, `waiter`, `kitchen` | Lista pedidos paginados (`page`, `limit`, `status`, `tableId`). |
+| 22 | `GET` | `/api/orders/kitchen/queue` | No (`401`) | `admin`, `waiter`, `kitchen` | Cola activa para KDS (`pending`, `preparing`, `ready`) con ítems anidados. |
+| 23 | `GET` | `/api/orders/:id` | No (`401`) | `admin`, `waiter`, `kitchen` | Detalle completo de orden, ítems e historial `order_status_history`. |
+| 24 | `POST` | `/api/orders` | No (`401`) | `admin`, `waiter` | Crea orden ACID con `Idempotency-Key`, cálculo `TAX_RATE` y mesa `occupied`. |
+| 25 | `PATCH` | `/api/orders/:id/status` | No (`401`) | `admin`, `waiter`, `kitchen` | Avanza o cancela orden según matriz de transiciones y RBAC (`409`/`403`). |
+| 26 | `PATCH` | `/api/orders/:id/items/:itemId/status` | No (`401`) | `admin`, `kitchen` | Actualiza `item_status` (`queued` → `cooking` → `ready`) y emite SSE. |
+
+### 2.6 Administración (1)
+| # | Método | Ruta | Público | Roles Permitidos | Descripción |
+|---|---|---|---|---|---|
+| 27 | `GET` | `/api/admin/summary` | No (`401`) | `admin` | KPIs del día: ventas servidas, órdenes activas, promedio de servicio y top 5 platillos. |
+
+---
+
+## 3. Ejemplos de Petición, Respuesta y Sobres de Error
+
+### 3.1 `POST /api/auth/sse-ticket` → `GET /api/events?ticket=...`
 ```json
+// Respuesta 200 OK de POST /api/auth/sse-ticket
 {
   "ok": true,
-  "items": [ ... ]
+  "data": {
+    "ticket": "8f14e45f-ceea-467a-8a36-1d82c6f4b901",
+    "expiresInSeconds": 30
+  }
 }
 ```
 
-### Errores Estandarizados (`errorHandler.js` + `validate.js`)
-| HTTP | Causa | Estructura JSON |
-|---|---|---|
-| `400` | Validación Zod fallida o platillo agotado / restricción `CHECK` MySQL | `{ "ok": false, "error": "Datos de entrada inválidos", "details": [{ "field": "...", "message": "..." }] }` |
-| `401` | Sin cabecera `Authorization: Bearer` o token JWT inválido/expirado | `{ "ok": false, "error": "Autenticación requerida" }` |
-| `403` | Rol autenticado sin permiso sobre el recurso | `{ "ok": false, "error": "Acceso denegado para el rol \"waiter\"" }` |
-| `404` | Recurso o ruta inexistente | `{ "ok": false, "error": "Pedido no encontrado" }` |
-| `409` | Transición de estado inválida, mesa en limpieza, mesa con órdenes activas o FK protegida | `{ "ok": false, "error": "..." }` |
+### 3.2 `POST /api/orders` (con `Idempotency-Key`)
+```json
+// Request Headers:
+// Authorization: Bearer <jwt>
+// Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
+{
+  "tableId": 3,
+  "customerNotes": "Sin cebolla en la entrada",
+  "items": [
+    { "menuItemId": 1, "quantity": 1, "notes": "Masa bien dorada" },
+    { "menuItemId": 13, "quantity": 2 }
+  ]
+}
+```
 
----
-
-## 2. Matriz de Permisos por Rol (RBAC)
-
-| Recurso / Operación | Público | `waiter` | `kitchen` | `admin` |
-|---|---|---|---|---|
-| `GET /health` | Sí | Sí | Sí | Sí |
-| `GET /events` *(requiere JWT válido en `Bearer` o `?token=`)* | No (`401`) | Sí | Sí | Sí |
-| `GET /menu`, `GET /menu/categories` | Sí | Sí | Sí | Sí |
-| `POST /auth/login`, `GET /auth/config`, `GET /auth/me` | Login/Config públicos | Sí | Sí | Sí |
-| `GET /tables`, `GET /orders`, `GET /orders/kitchen/queue`, `GET /orders/:id` | No | Sí | Sí | Sí |
-| `PATCH /menu/:id/availability` | No | No | Sí | Sí |
-| `PATCH /tables/:id/status`, `POST /orders` | No | Sí | No | Sí |
-| `PATCH /orders/:id/status` | No | `served` / `cancelled` | `preparing` / `ready` | Todos |
-| `PATCH /orders/:orderId/items/:itemId/status` | No | No | Sí | Sí |
-| `POST/PUT/DELETE` en `/menu`, `/menu/categories`, `/tables` y `GET /admin/summary` | No | No | No | Sí |
-
----
-
-## 3. Catálogo de Endpoints
-
-### 3.1 Salud del Sistema
-- **`GET /api/health`** *(Público)*  
-  Ejecuta `SELECT 1` contra el pool MySQL.  
-  **Respuesta `200`:**
-  ```json
-  { "ok": true, "db": "connected", "ts": "2026-11-30T21:00:00.000Z" }
-  ```
-
-### 3.2 Autenticación (`/api/auth`)
-- **`GET /api/auth/config`** *(Público)*  
-  Devuelve `{ "ok": true, "demoLoginEnabled": true | false }` según `ALLOW_DEMO_LOGIN` (en producción `false` por defecto salvo habilitación explícita).
-- **`POST /api/auth/login`** *(Público)*  
-  **Body Zod (`loginSchema`):** `{ "email": "string (email)", "password": "string (min 4)" }`  
-  **Respuesta `200`:** devuelve `{ "ok": true, "token": "<jwt>", "user": { id, name, email, role } }`.
-- **`GET /api/auth/me`** *(Requiere JWT)*  
-  Devuelve el perfil actualizado del usuario autenticado.
-
-### 3.3 Menú y Categorías (`/api/menu`)
-- **`GET /api/menu/categories?includeInactive=true|false`** *(Público)*  
-  Lista categorías ordenadas por `display_order ASC`.
-- **`GET /api/menu?categoryId=&availableOnly=true|false&search=`** *(Público)*  
-  Lista platillos hidratados con `category_name`, `category_slug`, `is_available` y `is_featured` booleanos.
-- **`POST /api/menu/categories`** *(Rol `admin`, HTTP `201`)*  
-  **Body (`categorySchema`):** `{ name (2..80), description? (max 240), display_order (0..999), is_active? }`
-- **`PUT /api/menu/categories/:id`** *(Rol `admin`)*  
-  Actualiza categoría existente (`validateParams(idParamSchema)` + `categorySchema`).
-- **`DELETE /api/menu/categories/:id`** *(Rol `admin`)*  
-  Elimina la categoría si no tiene platillos asociados (`menu_items`); de lo contrario responde `409 Conflict`.
-- **`POST /api/menu`** *(Rol `admin`, HTTP `201`)*  
-  **Body (`menuItemSchema`):**
-  ```json
-  {
-    "category_id": 1,
-    "name": "Pizza Diavola",
-    "description": "Pomodoro San Marzano, salami picante y albahaca.",
-    "price": 19.99,
-    "prep_time_minutes": 14,
-    "is_available": true,
-    "is_featured": false,
-    "video_key": "pizza",
-    "image_url": "/media/dishes/pizza-margherita.webp"
+```json
+// Response 201 Created
+{
+  "ok": true,
+  "data": {
+    "id": 6,
+    "tableId": 3,
+    "status": "pending",
+    "subtotal": 27.50,
+    "tax": 4.40,
+    "total": 31.90,
+    "createdAt": "2026-12-07T18:30:00.000Z"
   }
-  ```
-  *Reglas Zod:* `price > 0` con tolerancia exacta a 2 decimales (ej. `19.99`) y tope `9999.99`; `prep_time_minutes` entero entre `1` y `180`; `video_key` opcional en `['entrada','pizza','pasta','burger','dessert','bebida']`.
-- **`PUT /api/menu/:id`** *(Rol `admin`)*  
-  Actualiza un platillo por ID y difunde evento SSE `menu.updated`.
-- **`PATCH /api/menu/:id/availability`** *(Roles `admin`, `kitchen`)*  
-  **Body (`menuAvailabilitySchema`):** `{ "is_available": false }`
-- **`DELETE /api/menu/:id`** *(Rol `admin`)*  
-  Elimina el platillo si no tiene referencias en `order_items`; de lo contrario responde `409 Conflict`.
+}
+```
 
-### 3.4 Mesas (`/api/tables`)
-- **`GET /api/tables`** *(Requiere JWT)*  
-  Devuelve todas las mesas ordenadas por `zone`, `table_number`, incluyendo `active_orders_count` y `active_balance`.
-- **`POST /api/tables`** *(Rol `admin`, HTTP `201`)*  
-  **Body (`tableSchema`):** `{ "table_number": "M-06", "capacity": 4, "zone": "Salón Principal", "status": "available" }`
-- **`PUT /api/tables/:id`** *(Rol `admin`)*  
-  Edita código, capacidad (`1..20`), zona (`Salón Principal`, `Terraza`, `Barra`) y estado aplicando la misma guardia de órdenes activas (`409` si intenta pasar a `available`/`cleaning` con pedidos abiertos).
-- **`PATCH /api/tables/:id/status`** *(Roles `admin`, `waiter`)*  
-  **Body (`tableStatusSchema`):** `{ "status": "available" | "occupied" | "reserved" | "cleaning" }`  
-  *Guardia:* si `status` es `available` o `cleaning` y existen órdenes activas en esa mesa, retorna `409`.
-- **`DELETE /api/tables/:id`** *(Rol `admin`)*  
-  Elimina la mesa si no tiene historial en `orders` (`409` en caso contrario).
+### 3.3 Catálogo de Códigos de Error Estandarizados
 
-### 3.5 Pedidos y Cocina (`/api/orders`)
-- **`GET /api/orders?status=&tableId=&limit=50`** *(Requiere JWT)*  
-  Lista órdenes hidratadas con arreglo `items`, `elapsed_seconds` y `estimated_prep_minutes`.
-- **`GET /api/orders/kitchen/queue`** *(Requiere JWT)*  
-  Devuelve órdenes activas (`pending`, `preparing`, `ready`) ordenadas por prioridad de estado y antigüedad (`created_at ASC`).
-- **`GET /api/orders/:id`** *(Requiere JWT)*  
-  Detalle de una orden hidratada por ID.
-- **`POST /api/orders`** *(Roles `admin`, `waiter`, HTTP `201`)*  
-  **Body (`createOrderSchema`):**
-  ```json
-  {
-    "table_id": 3,
-    "customer_notes": "Servir bebidas primero",
-    "items": [
-      { "menu_item_id": 1, "quantity": 2, "notes": "Bien horneada" },
-      { "menu_item_id": 13, "quantity": 1 }
-    ]
-  }
-  ```
-  *Transacción ACID:* bloquea la mesa (`FOR UPDATE`), rechaza mesas en `cleaning` (`409`) o platillos agotados (`400`), calcula `subtotal`, `tax = subtotal * 0.16` y `total` en servidor, inserta `orders` + `order_items` + `order_status_history`, marca la mesa como `occupied` y difunde `order.created` + `table.updated`.
-- **`PATCH /api/orders/:id/status`** *(Roles `admin`, `waiter`, `kitchen`)*  
-  **Body (`updateOrderStatusSchema`):** `{ "status": "preparing" | "ready" | "served" | "cancelled", "note": "Opcional" }`
-- **`PATCH /api/orders/:orderId/items/:itemId/status`** *(Roles `admin`, `kitchen`)*  
-  **Body (`updateOrderItemStatusSchema`):** `{ "item_status": "cooking" | "ready" }`  
-  Promueve automáticamente la orden padre a `preparing` cuando al menos un ítem sale de `queued`, y a `ready` cuando todos alcanzan `ready`.
-
-### 3.6 Administración (`/api/admin`)
-- **`GET /api/admin/summary`** *(Rol `admin`)*  
-  Devuelve `{ ok: true, kpis, tables, top_dishes, recent_history }` calculados en SQL sobre los pedidos del día, historial reciente (últimos 15 cambios) y top 5 platillos no cancelados.
-
----
-
-## 4. Canal en Tiempo Real — Server-Sent Events (`GET /api/events`)
-
-La aplicación conecta `EventSource('/api/events?token=<jwt>')` desde [RealtimeContext.tsx](../../client/src/context/RealtimeContext.tsx) únicamente cuando el usuario ha iniciado sesión (`401` si falta token o expiró).
-
-| Evento SSE | Disparado desde | Cuándo ocurre |
+| Código HTTP | Escenario | Sobre JSON Ejemplo |
 |---|---|---|
-| `connected` | `sse.js` | Al abrir la conexión del stream; incluye `{ ok: true, ts }`. |
-| `order.created` | `orders.service.js` | Tras confirmar en MySQL una nueva comanda. |
-| `order.updated` | `orders.service.js` | Al cambiar estado de orden o avanzar platillos en cocina. |
-| `table.updated` | `orders.service.js` / `tables.service.js` | Al ocupar, liberar, reservar o editar una mesa. |
-| `menu.updated` | `menu.service.js` | Al crear, editar, eliminar o cambiar disponibilidad de platillos/categorías. |
-
----
-
-## 5. Colección Postman Lista para Importar
-
-Se incluye la colección Postman v2.1 en [docs/api/postman-collection.json](../api/postman-collection.json):
-1. Importa el archivo en **Postman**.
-2. Ejecuta `Auth -> Login Admin` (guarda automáticamente el JWT en la variable `{{token}}` mediante su *Test script*).
-3. Prueba cualquier petición de Menú, Mesas, Comandas, Cocina o Resumen Admin.
+| `400 Bad Request` | Parámetro o cuerpo inválido según Zod (`?categoryId=abc`, `price <= 0`) | `{ "ok": false, "error": "Parámetros de consulta inválidos", "details": [...] }` |
+| `401 Unauthorized` | Sin token, token expirado, credenciales inválidas o ticket SSE usado/expirado | `{ "ok": false, "error": "No autorizado" }` |
+| `403 Forbidden` | Usuario autenticado sin rol suficiente para la operación | `{ "ok": false, "error": "No tienes permisos para esta acción" }` |
+| `404 Not Found` | Recurso inexistente o ruta `/api/*` no registrada | `{ "ok": false, "error": "Ruta de API no encontrada" }` |
+| `409 Conflict` | Transición de estado inválida, platillo agotado o restricción de llave única/foránea | `{ "ok": false, "error": "Transición de estado no permitida" }` |
+| `429 Too Many Requests` | Límite de peticiones superado (incluye cabecera `Retry-After`) | `{ "ok": false, "error": "Demasiados intentos. Intenta nuevamente más tarde." }` |
