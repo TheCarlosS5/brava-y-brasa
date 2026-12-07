@@ -14,6 +14,8 @@ export const pool = mysql.createPool({
   database: process.env.DB_NAME || 'restaurant_db',
   waitForConnections: true,
   connectionLimit: 10,
+  queueLimit: 50,
+  connectTimeout: 10000,
   decimalNumbers: true,
   timezone: 'local',
 });
@@ -32,7 +34,11 @@ export async function withTransaction(fn) {
     await conn.commit();
     return result;
   } catch (err) {
-    await conn.rollback();
+    try {
+      await conn.rollback();
+    } catch (rollbackErr) {
+      console.error('[DB Rollback Error]', rollbackErr?.message || rollbackErr);
+    }
     throw err;
   } finally {
     conn.release();

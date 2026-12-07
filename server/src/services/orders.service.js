@@ -1,12 +1,19 @@
 import { pool, withTransaction } from '../config/db.js';
 import { AppError } from '../middlewares/auth.js';
+import { checkOrderBurstCooldown } from '../middlewares/rateLimit.js';
 import {
   ALLOWED_ITEM_TRANSITIONS,
   ALLOWED_ORDER_TRANSITIONS,
 } from '../validators/schemas.js';
 import { broadcastEvent } from '../realtime/sse.js';
 
-const TAX_RATE = Number(process.env.TAX_RATE ?? 0.16);
+const MAX_ACTIVE_ORDERS_PER_TABLE = 10;
+
+export function getTaxRate() {
+  const parsed = Number(process.env.TAX_RATE ?? 0.16);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) return 0.16;
+  return parsed;
+}
 
 async function hydrateOrders(orders, conn = pool) {
   if (!orders.length) return [];
@@ -108,96 +115,192 @@ export async function getOrderById(id, conn = pool) {
   return hydrated;
 }
 
-export async function createOrder(userId, payload) {
-  const createdOrder = await withTransaction(async (conn) => {
-    // 1. Validate table existence and availability for seating
-    const [tables] = await conn.query(
-      'SELECT id, table_number, status FROM restaurant_tables WHERE id = ? FOR UPDATE',
-      [payload.table_id]
+export async function createOrder(userId, payload, { idempotencyKey = null } = {}) {
+  if (idempotencyKey) {
+    const [existing] = await pool.query(
+      'SELECT id FROM orders WHERE idempotency_key = ? LIMIT 1',
+      [idempotencyKey]
     );
-    const table = tables[0];
-    if (!table) {
-      throw new AppError('La mesa seleccionada no existe', 404);
+    if (existing[0]) {
+      return getOrderById(existing[0].id);
     }
-    if (table.status === 'cleaning') {
-      throw new AppError(`La mesa ${table.table_number} está en limpieza. Márcala disponible antes de tomar pedido.`, 409);
-    }
+  } else {
+    checkOrderBurstCooldown(userId, payload.table_id, payload.items);
+  }
 
-    // 2. Load menu items from DB (server is source of truth for price & availability)
-    const uniqueMenuIds = [...new Set(payload.items.map((i) => i.menu_item_id))];
-    const [menuRows] = await conn.query(
-      'SELECT id, name, price, is_available FROM menu_items WHERE id IN (?)',
-      [uniqueMenuIds]
-    );
-    const menuMap = new Map(menuRows.map((m) => [m.id, m]));
+  let createdResult;
+  try {
+    createdResult = await withTransaction(async (conn) => {
+      if (idempotencyKey) {
+        const [existingInTx] = await conn.query(
+          'SELECT id FROM orders WHERE idempotency_key = ? LIMIT 1',
+          [idempotencyKey]
+        );
+        if (existingInTx[0]) {
+          return { order: await getOrderById(existingInTx[0].id, conn), deduplicated: true };
+        }
+      }
 
-    let subtotal = 0;
-    const preparedItems = payload.items.map((reqItem) => {
-      const dbItem = menuMap.get(reqItem.menu_item_id);
-      if (!dbItem) {
-        throw new AppError(`El platillo #${reqItem.menu_item_id} no existe`, 400);
+      // 1. Validate table existence and availability for seating
+      const [tables] = await conn.query(
+        'SELECT id, table_number, status FROM restaurant_tables WHERE id = ? FOR UPDATE',
+        [payload.table_id]
+      );
+      const table = tables[0];
+      if (!table) {
+        throw new AppError('La mesa seleccionada no existe', 404);
       }
-      if (!dbItem.is_available) {
-        throw new AppError(`"${dbItem.name}" se encuentra agotado en este momento`, 400);
+      if (table.status === 'cleaning') {
+        throw new AppError(
+          `La mesa ${table.table_number} está en limpieza. Márcala disponible antes de tomar pedido.`,
+          409
+        );
       }
-      const lineTotal = Number(dbItem.price) * reqItem.quantity;
-      subtotal += lineTotal;
-      return {
-        menu_item_id: dbItem.id,
-        quantity: reqItem.quantity,
-        unit_price: Number(dbItem.price),
-        notes: reqItem.notes || null,
-      };
+
+      const [activeCountRows] = await conn.query(
+        "SELECT COUNT(*) AS cnt FROM orders WHERE table_id = ? AND status IN ('pending', 'preparing', 'ready')",
+        [table.id]
+      );
+      if (activeCountRows[0].cnt >= MAX_ACTIVE_ORDERS_PER_TABLE) {
+        throw new AppError(
+          `La mesa ${table.table_number} alcanzó el límite de ${MAX_ACTIVE_ORDERS_PER_TABLE} pedidos activos simultáneos.`,
+          409
+        );
+      }
+
+      // 2. Load menu items from DB (server is source of truth for price, category & availability)
+      const uniqueMenuIds = [...new Set(payload.items.map((i) => i.menu_item_id))];
+      const [menuRows] = await conn.query(
+        `SELECT m.id, m.name, m.price, m.is_available, c.is_active AS category_active
+         FROM menu_items m
+         JOIN categories c ON c.id = m.category_id
+         WHERE m.id IN (?)`,
+        [uniqueMenuIds]
+      );
+      const menuMap = new Map(menuRows.map((m) => [m.id, m]));
+
+      let subtotalCents = 0;
+      const preparedItems = payload.items.map((reqItem) => {
+        const dbItem = menuMap.get(reqItem.menu_item_id);
+        if (!dbItem) {
+          throw new AppError(`El platillo #${reqItem.menu_item_id} no existe`, 400);
+        }
+        if (!dbItem.category_active) {
+          throw new AppError(
+            `"${dbItem.name}" pertenece a una categoría inactiva y no puede ordenarse`,
+            400
+          );
+        }
+        if (!dbItem.is_available) {
+          throw new AppError(`"${dbItem.name}" se encuentra agotado en este momento`, 400);
+        }
+
+        const unitCents = Math.round(Number(dbItem.price) * 100);
+        subtotalCents += unitCents * reqItem.quantity;
+
+        return {
+          menu_item_id: dbItem.id,
+          quantity: reqItem.quantity,
+          unit_price: unitCents / 100,
+          notes: reqItem.notes || null,
+        };
+      });
+
+      const taxCents = Math.round(subtotalCents * getTaxRate());
+      const totalCents = subtotalCents + taxCents;
+      const subtotal = subtotalCents / 100;
+      const tax = taxCents / 100;
+      const total = totalCents / 100;
+
+      // 3. Insert order
+      const [orderRes] = await conn.query(
+        `INSERT INTO orders (table_id, waiter_id, status, idempotency_key, customer_notes, subtotal, tax, total)
+         VALUES (?, ?, 'pending', ?, ?, ?, ?, ?)`,
+        [
+          table.id,
+          userId ?? null,
+          idempotencyKey,
+          payload.customer_notes ?? null,
+          subtotal,
+          tax,
+          total,
+        ]
+      );
+      const orderId = orderRes.insertId;
+
+      // 4. Insert order items
+      const itemValues = preparedItems.map((it) => [
+        orderId,
+        it.menu_item_id,
+        it.quantity,
+        it.unit_price,
+        it.notes,
+        'queued',
+      ]);
+      await conn.query(
+        'INSERT INTO order_items (order_id, menu_item_id, quantity, unit_price, notes, item_status) VALUES ?',
+        [itemValues]
+      );
+
+      // 5. Log initial status
+      await conn.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
+         VALUES (?, NULL, 'pending', ?, ?)`,
+        [orderId, userId ?? null, `Comanda creada en mesa ${table.table_number}`]
+      );
+
+      // 6. Mark table as occupied
+      if (table.status !== 'occupied') {
+        await conn.query("UPDATE restaurant_tables SET status = 'occupied' WHERE id = ?", [
+          table.id,
+        ]);
+      }
+
+      return { order: await getOrderById(orderId, conn), deduplicated: false };
     });
-
-    subtotal = Number(subtotal.toFixed(2));
-    const tax = Number((subtotal * TAX_RATE).toFixed(2));
-    const total = Number((subtotal + tax).toFixed(2));
-
-    // 3. Insert order
-    const [orderRes] = await conn.query(
-      `INSERT INTO orders (table_id, waiter_id, status, customer_notes, subtotal, tax, total)
-       VALUES (?, ?, 'pending', ?, ?, ?, ?)`,
-      [table.id, userId ?? null, payload.customer_notes ?? null, subtotal, tax, total]
-    );
-    const orderId = orderRes.insertId;
-
-    // 4. Insert order items
-    const itemValues = preparedItems.map((it) => [
-      orderId,
-      it.menu_item_id,
-      it.quantity,
-      it.unit_price,
-      it.notes,
-      'queued',
-    ]);
-    await conn.query(
-      'INSERT INTO order_items (order_id, menu_item_id, quantity, unit_price, notes, item_status) VALUES ?',
-      [itemValues]
-    );
-
-    // 5. Log initial status
-    await conn.query(
-      `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
-       VALUES (?, NULL, 'pending', ?, ?)`,
-      [orderId, userId ?? null, `Comanda creada en mesa ${table.table_number}`]
-    );
-
-    // 6. Mark table as occupied
-    if (table.status !== 'occupied') {
-      await conn.query("UPDATE restaurant_tables SET status = 'occupied' WHERE id = ?", [table.id]);
+  } catch (err) {
+    if (idempotencyKey && err?.code === 'ER_DUP_ENTRY') {
+      const [existing] = await pool.query(
+        'SELECT id FROM orders WHERE idempotency_key = ? LIMIT 1',
+        [idempotencyKey]
+      );
+      if (existing[0]) {
+        return getOrderById(existing[0].id);
+      }
     }
+    throw err;
+  }
 
-    return getOrderById(orderId, conn);
-  });
-
-  broadcastEvent('order.created', createdOrder);
-  broadcastEvent('table.updated', { id: createdOrder.table_id, status: 'occupied' });
-  return createdOrder;
+  if (!createdResult.deduplicated) {
+    broadcastEvent('order.created', createdResult.order);
+    broadcastEvent('table.updated', { id: createdResult.order.table_id, status: 'occupied' });
+  }
+  return createdResult.order;
 }
 
 export async function updateOrderStatus(orderId, user, { status: nextStatus, note }) {
+  // Role safety rules checked first before state-machine or same-status checks
+  if (user?.role === 'kitchen' && !['preparing', 'ready'].includes(nextStatus)) {
+    throw new AppError('Cocina solo puede avanzar pedidos a "En preparación" o "Listo"', 403);
+  }
+  if (user?.role === 'waiter' && ['preparing', 'ready'].includes(nextStatus)) {
+    throw new AppError(
+      'Solo cocina o administración pueden cambiar estados de preparación',
+      403
+    );
+  }
+
   const result = await withTransaction(async (conn) => {
+    const [preRows] = await conn.query('SELECT table_id FROM orders WHERE id = ? LIMIT 1', [
+      orderId,
+    ]);
+    if (!preRows[0]) throw new AppError('Pedido no encontrado', 404);
+
+    // Lock restaurant_tables BEFORE orders to match createOrder lock ordering and prevent deadlocks
+    await conn.query('SELECT id FROM restaurant_tables WHERE id = ? FOR UPDATE', [
+      preRows[0].table_id,
+    ]);
+
     const [rows] = await conn.query(
       'SELECT id, table_id, status FROM orders WHERE id = ? FOR UPDATE',
       [orderId]
@@ -217,14 +320,6 @@ export async function updateOrderStatus(orderId, user, { status: nextStatus, not
       );
     }
 
-    // Role safety rules
-    if (user?.role === 'kitchen' && !['preparing', 'ready'].includes(nextStatus)) {
-      throw new AppError('Cocina solo puede avanzar pedidos a "En preparación" o "Listo"', 403);
-    }
-    if (user?.role === 'waiter' && ['preparing', 'ready'].includes(nextStatus)) {
-      throw new AppError('Solo cocina o administración pueden cambiar estados de preparación', 403);
-    }
-
     await conn.query('UPDATE orders SET status = ? WHERE id = ?', [nextStatus, orderId]);
 
     // Sync item statuses coherently
@@ -234,7 +329,9 @@ export async function updateOrderStatus(orderId, user, { status: nextStatus, not
         [orderId]
       );
     } else if (nextStatus === 'ready') {
-      await conn.query("UPDATE order_items SET item_status = 'ready' WHERE order_id = ?", [orderId]);
+      await conn.query("UPDATE order_items SET item_status = 'ready' WHERE order_id = ?", [
+        orderId,
+      ]);
     }
 
     await conn.query(
@@ -268,9 +365,16 @@ export async function updateOrderStatus(orderId, user, { status: nextStatus, not
   return result.order;
 }
 
-export async function updateOrderItemStatus(orderId, itemId, user, { item_status: nextItemStatus }) {
+export async function updateOrderItemStatus(
+  orderId,
+  itemId,
+  user,
+  { item_status: nextItemStatus }
+) {
   const updatedOrder = await withTransaction(async (conn) => {
-    const [orders] = await conn.query('SELECT id, status FROM orders WHERE id = ? FOR UPDATE', [orderId]);
+    const [orders] = await conn.query('SELECT id, status FROM orders WHERE id = ? FOR UPDATE', [
+      orderId,
+    ]);
     const order = orders[0];
     if (!order) throw new AppError('Pedido no encontrado', 404);
     if (['served', 'cancelled'].includes(order.status)) {
@@ -292,10 +396,13 @@ export async function updateOrderItemStatus(orderId, itemId, user, { item_status
           409
         );
       }
-      await conn.query('UPDATE order_items SET item_status = ? WHERE id = ?', [nextItemStatus, itemId]);
+      await conn.query('UPDATE order_items SET item_status = ? WHERE id = ?', [
+        nextItemStatus,
+        itemId,
+      ]);
     }
 
-    // Automatically promote parent order status based on all items
+    // Automatically promote parent order status based on all items using legal state transitions
     const [allItems] = await conn.query(
       'SELECT item_status FROM order_items WHERE order_id = ?',
       [orderId]
@@ -303,19 +410,33 @@ export async function updateOrderItemStatus(orderId, itemId, user, { item_status
     const allReady = allItems.every((i) => i.item_status === 'ready');
     const anyCookingOrReady = allItems.some((i) => i.item_status !== 'queued');
 
-    let promotedTo = null;
-    if (allReady && order.status !== 'ready') {
-      promotedTo = 'ready';
-    } else if (anyCookingOrReady && order.status === 'pending') {
-      promotedTo = 'preparing';
-    }
-
-    if (promotedTo) {
-      await conn.query('UPDATE orders SET status = ? WHERE id = ?', [promotedTo, orderId]);
+    if (order.status === 'pending' && allReady) {
+      await conn.query("UPDATE orders SET status = 'ready' WHERE id = ?", [orderId]);
       await conn.query(
         `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
-         VALUES (?, ?, ?, ?, ?)`,
-        [orderId, order.status, promotedTo, user?.id ?? null, 'Actualizado por avance de platillos']
+         VALUES (?, 'pending', 'preparing', ?, ?), (?, 'preparing', 'ready', ?, ?)`,
+        [
+          orderId,
+          user?.id ?? null,
+          'Actualizado por avance de platillos',
+          orderId,
+          user?.id ?? null,
+          'Actualizado por avance de platillos',
+        ]
+      );
+    } else if (order.status === 'pending' && anyCookingOrReady) {
+      await conn.query("UPDATE orders SET status = 'preparing' WHERE id = ?", [orderId]);
+      await conn.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
+         VALUES (?, 'pending', 'preparing', ?, ?)`,
+        [orderId, user?.id ?? null, 'Actualizado por avance de platillos']
+      );
+    } else if (order.status === 'preparing' && allReady) {
+      await conn.query("UPDATE orders SET status = 'ready' WHERE id = ?", [orderId]);
+      await conn.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
+         VALUES (?, 'preparing', 'ready', ?, ?)`,
+        [orderId, user?.id ?? null, 'Actualizado por avance de platillos']
       );
     }
 

@@ -3,12 +3,32 @@ import { AppError } from '../middlewares/auth.js';
 import { broadcastEvent } from '../realtime/sse.js';
 
 function toSlug(text) {
-  return text
+  const slug = String(text || '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '');
+
+  if (!slug) {
+    throw new AppError(
+      'El nombre debe contener caracteres alfanuméricos válidos para generar un slug',
+      400
+    );
+  }
+  return slug;
+}
+
+function escapeLike(value) {
+  return String(value).replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+function formatMenuItem(row) {
+  return {
+    ...row,
+    is_available: Boolean(row.is_available),
+    is_featured: Boolean(row.is_featured),
+  };
 }
 
 export async function listCategories({ includeInactive = false } = {}) {
@@ -44,7 +64,9 @@ export async function updateCategory(id, data) {
 }
 
 export async function deleteCategory(id) {
-  const [used] = await pool.query('SELECT COUNT(*) AS cnt FROM menu_items WHERE category_id = ?', [id]);
+  const [used] = await pool.query('SELECT COUNT(*) AS cnt FROM menu_items WHERE category_id = ?', [
+    id,
+  ]);
   if (used[0].cnt > 0) {
     throw new AppError(
       'Esta categoría aún tiene platillos asociados; reasígnalos o desactiva la categoría antes de eliminarla.',
@@ -57,20 +79,52 @@ export async function deleteCategory(id) {
   return { deleted: true, id };
 }
 
-export async function listMenuItems({ categoryId, availableOnly = false, search = '' } = {}) {
+export async function getMenuItemById(id) {
+  const [rows] = await pool.query(
+    `SELECT m.id, m.category_id, c.name AS category_name, c.slug AS category_slug,
+            m.name, m.description, m.price, m.prep_time_minutes,
+            m.is_available, m.is_featured, m.video_key, m.image_url, m.updated_at
+     FROM menu_items m
+     JOIN categories c ON c.id = m.category_id
+     WHERE m.id = ? LIMIT 1`,
+    [id]
+  );
+  if (!rows[0]) throw new AppError('Platillo no encontrado', 404);
+  return formatMenuItem(rows[0]);
+}
+
+export async function listMenuItems({
+  categoryId,
+  categorySlug,
+  availableOnly = false,
+  includeInactive = false,
+  featuredOnly = false,
+  search = '',
+} = {}) {
   const conditions = [];
   const params = [];
 
+  if (!includeInactive) {
+    conditions.push('c.is_active = 1');
+  }
   if (categoryId) {
     conditions.push('m.category_id = ?');
     params.push(Number(categoryId));
   }
+  if (categorySlug) {
+    conditions.push('c.slug = ?');
+    params.push(String(categorySlug));
+  }
   if (availableOnly) {
-    conditions.push('m.is_available = 1 AND c.is_active = 1');
+    conditions.push('m.is_available = 1');
+  }
+  if (featuredOnly) {
+    conditions.push('m.is_featured = 1');
   }
   if (search.trim()) {
-    conditions.push('(m.name LIKE ? OR m.description LIKE ?)');
-    params.push(`%${search.trim()}%`, `%${search.trim()}%`);
+    const escaped = `%${escapeLike(search.trim())}%`;
+    conditions.push("(m.name LIKE ? ESCAPE '\\\\' OR m.description LIKE ? ESCAPE '\\\\')");
+    params.push(escaped, escaped);
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -85,11 +139,7 @@ export async function listMenuItems({ categoryId, availableOnly = false, search 
     params
   );
 
-  return rows.map((r) => ({
-    ...r,
-    is_available: Boolean(r.is_available),
-    is_featured: Boolean(r.is_featured),
-  }));
+  return rows.map(formatMenuItem);
 }
 
 export async function createMenuItem(data) {
@@ -113,8 +163,7 @@ export async function createMenuItem(data) {
     ]
   );
 
-  const items = await listMenuItems();
-  const created = items.find((i) => i.id === res.insertId);
+  const created = await getMenuItemById(res.insertId);
   broadcastEvent('menu.updated', { type: 'item_created', id: res.insertId });
   return created;
 }
@@ -143,8 +192,7 @@ export async function updateMenuItem(id, data) {
   );
   if (res.affectedRows === 0) throw new AppError('Platillo no encontrado', 404);
 
-  const items = await listMenuItems();
-  const updated = items.find((i) => i.id === id);
+  const updated = await getMenuItemById(id);
   broadcastEvent('menu.updated', { type: 'item_updated', id });
   return updated;
 }
@@ -156,8 +204,7 @@ export async function toggleMenuItemAvailability(id, isAvailable) {
   ]);
   if (res.affectedRows === 0) throw new AppError('Platillo no encontrado', 404);
   broadcastEvent('menu.updated', { type: 'item_availability', id, is_available: isAvailable });
-  const items = await listMenuItems();
-  return items.find((i) => i.id === id);
+  return getMenuItemById(id);
 }
 
 export async function deleteMenuItem(id) {

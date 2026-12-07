@@ -64,7 +64,7 @@ INSERT INTO orders (id, table_id, waiter_id, status, customer_notes, subtotal, t
   (2, 2, 2, 'preparing', 'Servir juntos pizza y pasta', 38.00, 6.08, 44.08, DATE_SUB(NOW(), INTERVAL 11 MINUTE), DATE_SUB(NOW(), INTERVAL 6 MINUTE)),
   (3, 6, 2, 'ready', 'Fresa extra al lado si es posible', 18.00, 2.88, 20.88, DATE_SUB(NOW(), INTERVAL 15 MINUTE), DATE_SUB(NOW(), INTERVAL 2 MINUTE)),
   (4, 3, 2, 'served', NULL, 51.00, 8.16, 59.16, DATE_SUB(NOW(), INTERVAL 90 MINUTE), DATE_SUB(NOW(), INTERVAL 76 MINUTE)),
-  (5, 4, 2, 'served', NULL, 34.50, 5.52, 40.02, DATE_SUB(NOW(), INTERVAL 55 MINUTE), DATE_SUB(NOW(), INTERVAL 43 MINUTE));
+  (5, 4, 2, 'served', NULL, 36.50, 5.84, 42.34, DATE_SUB(NOW(), INTERVAL 55 MINUTE), DATE_SUB(NOW(), INTERVAL 43 MINUTE));
 
 INSERT INTO order_items (order_id, menu_item_id, quantity, unit_price, notes, item_status) VALUES
   (1, 7, 1, 17.00, 'Término medio, sin cebolla', 'queued'),
@@ -82,9 +82,6 @@ INSERT INTO order_items (order_id, menu_item_id, quantity, unit_price, notes, it
   (5, 3, 1, 21.00, NULL, 'ready'),
   (5, 14, 1, 6.00, NULL, 'ready'),
   (5, 11, 1, 9.50, NULL, 'ready');
-
--- Nota: en orden 5 la suma es 21 + 6 + 9.5 = 36.50 -> ajustemos orden 5 arriba o en seed limpio:
-UPDATE orders SET subtotal = 36.50, tax = 5.84, total = 42.34 WHERE id = 5;
 
 INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note, changed_at) VALUES
   (1, NULL, 'pending', 2, 'Pedido creado desde mesa M-01', DATE_SUB(NOW(), INTERVAL 4 MINUTE)),

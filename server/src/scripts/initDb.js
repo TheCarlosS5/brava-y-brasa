@@ -8,6 +8,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 export async function initDatabase(targetDbName = process.env.DB_NAME || 'restaurant_db') {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.ALLOW_PROD_DB_RESET !== 'true'
+  ) {
+    throw new Error(
+      'Reinicialización destructiva de base de datos bloqueada en producción (usa ALLOW_PROD_DB_RESET=true si es intencional).'
+    );
+  }
+
   if (!/^[a-zA-Z0-9_]+$/.test(targetDbName)) {
     throw new Error(`Nombre de base de datos inválido: ${targetDbName}`);
   }
@@ -38,7 +47,14 @@ export async function initDatabase(targetDbName = process.env.DB_NAME || 'restau
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+const currentFile = fileURLToPath(import.meta.url);
+const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const isMain =
+  process.platform === 'win32'
+    ? entryFile.toLowerCase() === currentFile.toLowerCase()
+    : entryFile === currentFile;
+
+if (isMain) {
   initDatabase().catch((err) => {
     console.error('Error al inicializar la base de datos:', err);
     process.exit(1);
