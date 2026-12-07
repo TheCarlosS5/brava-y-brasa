@@ -4,7 +4,7 @@ import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { useRealtime } from '../context/RealtimeContext';
+import { useDebouncedCallback, useRealtime } from '../context/RealtimeContext';
 import { useToast } from '../components/ToastProvider';
 import { Icon } from '../components/Icon';
 import { getDishClipUrl, getDishImageUrl } from '../utils/dishMedia';
@@ -12,25 +12,43 @@ import type { Category, MenuItem } from '../types';
 
 gsap.registerPlugin(useGSAP);
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function MenuPage() {
   const { hasRole } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
   const gridRef = useRef<HTMLDivElement>(null);
+  const modalSurfaceRef = useRef<HTMLDivElement>(null);
+  const modalCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [selectedCat, setSelectedCat] = useState<number | 'all'>('all');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [hoveredDishId, setHoveredDishId] = useState<number | null>(null);
   const [quickViewItem, setQuickViewItem] = useState<MenuItem | null>(null);
   const [quickQty, setQuickQty] = useState(1);
   const [quickNote, setQuickNote] = useState('');
+  const [pendingToggleIds, setPendingToggleIds] = useState<Set<number>>(new Set());
+  const [failedClips, setFailedClips] = useState<Set<string>>(new Set());
 
   const canManageAvailability = hasRole('admin', 'kitchen');
   const canTakeOrders = hasRole('admin', 'waiter');
+
+  // 200ms search debounce
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const openQuickView = (item: MenuItem) => {
     setQuickViewItem(item);
@@ -38,22 +56,64 @@ export function MenuPage() {
     setQuickNote('');
   };
 
+  // Focus trap, initial focus, focus restore, Escape close, body scroll lock for Quick View modal
   useEffect(() => {
     if (!quickViewItem) return;
+
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusTimer = window.setTimeout(() => {
+      modalCloseBtnRef.current?.focus();
+    }, 0);
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setQuickViewItem(null);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setQuickViewItem(null);
+        return;
+      }
+
+      if (e.key === 'Tab' && modalSurfaceRef.current) {
+        const focusables = Array.from(
+          modalSurfaceRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+
+        if (e.shiftKey) {
+          if (document.activeElement === first || !modalSurfaceRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !modalSurfaceRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [quickViewItem]);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      previousFocusRef.current?.focus?.();
+    };
+  }, [Boolean(quickViewItem)]);
 
   const loadData = useCallback(async () => {
     try {
+      setLoadError(null);
       const [catsRes, menuRes] = await Promise.all([api.getCategories(), api.getMenu()]);
       setCategories(catsRes.categories);
       setItems(menuRes.items);
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Error al cargar el menú', 'error');
+      const msg = err instanceof ApiError ? err.message : 'Error al cargar el menú';
+      setLoadError(msg);
+      notify(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -63,12 +123,22 @@ export function MenuPage() {
     void loadData();
   }, [loadData]);
 
-  useRealtime(['menu.updated'], () => {
+  const debouncedLoadData = useDebouncedCallback(() => {
     void loadData();
+  }, 300);
+
+  const { reconnectCount } = useRealtime(['menu.updated'], () => {
+    debouncedLoadData();
   });
 
+  useEffect(() => {
+    if (reconnectCount > 0) {
+      void loadData();
+    }
+  }, [reconnectCount, loadData]);
+
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = debouncedSearch.trim().toLowerCase();
     return items.filter((item) => {
       if (selectedCat !== 'all' && item.category_id !== selectedCat) return false;
       if (onlyAvailable && !item.is_available) return false;
@@ -77,7 +147,7 @@ export function MenuPage() {
       }
       return true;
     });
-  }, [items, selectedCat, onlyAvailable, search]);
+  }, [items, selectedCat, onlyAvailable, debouncedSearch]);
 
   useGSAP(
     () => {
@@ -95,6 +165,8 @@ export function MenuPage() {
   );
 
   const handleToggleAvailability = async (item: MenuItem) => {
+    if (pendingToggleIds.has(item.id)) return;
+    setPendingToggleIds((prev) => new Set(prev).add(item.id));
     try {
       const res = await api.toggleMenuAvailability(item.id, !item.is_available);
       setItems((prev) => prev.map((it) => (it.id === item.id ? res.item : it)));
@@ -105,7 +177,22 @@ export function MenuPage() {
       );
     } catch (err) {
       notify(err instanceof ApiError ? err.message : 'No se pudo actualizar disponibilidad', 'error');
+    } finally {
+      setPendingToggleIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
     }
+  };
+
+  const markClipFailed = (clipUrl: string) => {
+    setFailedClips((prev) => {
+      if (prev.has(clipUrl)) return prev;
+      const next = new Set(prev);
+      next.add(clipUrl);
+      return next;
+    });
   };
 
   return (
@@ -176,9 +263,19 @@ export function MenuPage() {
         </button>
       </div>
 
+      {loadError && (
+        <div className="error-retry-panel" role="alert">
+          <span>{loadError}</span>
+          <button type="button" className="m3-btn m3-btn-outlined m3-btn-sm" onClick={() => void loadData()}>
+            <Icon name="refresh" size={16} />
+            <span>Reintentar</span>
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div style={{ padding: 48, textAlign: 'center', color: 'var(--md-sys-color-on-surface-variant)' }}>
-          Cargando carta desde MySQL…
+          Cargando carta del restaurante…
         </div>
       ) : filtered.length === 0 ? (
         <div className="m3-card" style={{ padding: 40, textAlign: 'center' }}>
@@ -192,129 +289,133 @@ export function MenuPage() {
           {filtered.map((item) => {
             const coverUrl = getDishImageUrl(item);
             const clipUrl = getDishClipUrl(item);
+            const isToggling = pendingToggleIds.has(item.id);
             const showClip =
               hoveredDishId === item.id &&
               Boolean(clipUrl) &&
+              !failedClips.has(clipUrl!) &&
               typeof window !== 'undefined' &&
               window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
               !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
             return (
-            <article
-              key={item.id}
-              className="m3-card-elevated m3-interactive-card menu-dish-card"
-              onMouseEnter={() => setHoveredDishId(item.id)}
-              onMouseLeave={() => setHoveredDishId((prev) => (prev === item.id ? null : prev))}
-              style={{
-                padding: 18,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 14,
-                opacity: item.is_available ? 1 : 0.72,
-              }}
-            >
-              <div>
-                {coverUrl && (
-                  <button
-                    type="button"
-                    className="dish-quickview-trigger"
-                    onClick={() => openQuickView(item)}
-                    aria-label={`Vista rápida de ${item.name}`}
-                  >
-                    <div className="dish-media-frame" style={{ aspectRatio: '16 / 9', marginBottom: 12 }}>
-                      <img src={coverUrl} alt={item.name} loading="lazy" />
-                      {showClip && clipUrl && (
-                        <video
-                          className="dish-hover-video"
-                          src={clipUrl}
-                          poster={coverUrl}
-                          autoPlay
-                          loop
-                          muted
-                          playsInline
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="dish-quickview-badge" aria-hidden="true">
-                        <Icon name="open_in_full" size={14} />
-                        <span>Vista rápida</span>
-                      </span>
-                    </div>
-                  </button>
-                )}
+              <article
+                key={item.id}
+                className="m3-card-elevated m3-interactive-card menu-dish-card"
+                onMouseEnter={() => setHoveredDishId(item.id)}
+                onMouseLeave={() => setHoveredDishId((prev) => (prev === item.id ? null : prev))}
+                style={{
+                  padding: 18,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: 14,
+                  opacity: item.is_available ? 1 : 0.72,
+                }}
+              >
+                <div>
+                  {coverUrl && (
+                    <button
+                      type="button"
+                      className="dish-quickview-trigger"
+                      onClick={() => openQuickView(item)}
+                      aria-label={`Vista rápida de ${item.name}`}
+                    >
+                      <div className="dish-media-frame" style={{ aspectRatio: '16 / 9', marginBottom: 12 }}>
+                        <img src={coverUrl} alt={item.name} loading="lazy" />
+                        {showClip && clipUrl && (
+                          <video
+                            className="dish-hover-video"
+                            src={clipUrl}
+                            poster={coverUrl}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            aria-hidden="true"
+                            onError={() => markClipFailed(clipUrl)}
+                          />
+                        )}
+                        <span className="dish-quickview-badge" aria-hidden="true">
+                          <Icon name="open_in_full" size={14} />
+                          <span>Vista rápida</span>
+                        </span>
+                      </div>
+                    </button>
+                  )}
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 6 }}>
-                  <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--md-sys-color-primary)' }}>
-                    {item.category_name}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '0.74rem',
-                      fontWeight: 700,
-                      padding: '3px 9px',
-                      borderRadius: 'var(--md-sys-shape-full)',
-                      backgroundColor: item.is_available
-                        ? 'var(--md-sys-color-secondary-container)'
-                        : 'var(--md-sys-color-error-container)',
-                      color: item.is_available
-                        ? 'var(--md-sys-color-on-secondary-container)'
-                        : 'var(--md-sys-color-on-error-container)',
-                    }}
-                  >
-                    {item.is_available ? 'Disponible' : 'Agotado'}
-                  </span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 6 }}>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--md-sys-color-primary)' }}>
+                      {item.category_name}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
+                        padding: '3px 9px',
+                        borderRadius: 'var(--md-sys-shape-full)',
+                        backgroundColor: item.is_available
+                          ? 'var(--md-sys-color-secondary-container)'
+                          : 'var(--md-sys-color-error-container)',
+                        color: item.is_available
+                          ? 'var(--md-sys-color-on-secondary-container)'
+                          : 'var(--md-sys-color-on-error-container)',
+                      }}
+                    >
+                      {item.is_available ? 'Disponible' : 'Agotado'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
+                    <h2 style={{ margin: '0 0 8px', fontSize: '1.08rem', fontWeight: 700 }}>{item.name}</h2>
+                    <span className="font-mono" style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--md-sys-color-primary)' }}>
+                      ${item.price.toFixed(2)}
+                    </span>
+                  </div>
+
+                  <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.5, color: 'var(--md-sys-color-on-surface-variant)' }}>
+                    {item.description}
+                  </p>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
-                  <h2 style={{ margin: '0 0 8px', fontSize: '1.08rem', fontWeight: 700 }}>{item.name}</h2>
-                  <span className="font-mono" style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--md-sys-color-primary)' }}>
-                    ${item.price.toFixed(2)}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingTop: 10, borderTop: '1px solid var(--md-sys-color-outline-variant)' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.82rem', color: 'var(--md-sys-color-on-surface-variant)' }}>
+                    <Icon name="schedule" size={16} />
+                    <span className="font-mono">{item.prep_time_minutes} min</span>
                   </span>
-                </div>
 
-                <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.5, color: 'var(--md-sys-color-on-surface-variant)' }}>
-                  {item.description}
-                </p>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingTop: 10, borderTop: '1px solid var(--md-sys-color-outline-variant)' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.82rem', color: 'var(--md-sys-color-on-surface-variant)' }}>
-                  <Icon name="schedule" size={16} />
-                  <span className="font-mono">{item.prep_time_minutes} min</span>
-                </span>
-
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    className="m3-btn m3-btn-outlined m3-btn-sm"
-                    onClick={() => openQuickView(item)}
-                  >
-                    <Icon name="visibility" size={16} />
-                    <span>Detalle</span>
-                  </button>
-                  {canManageAvailability && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     <button
                       type="button"
                       className="m3-btn m3-btn-outlined m3-btn-sm"
-                      onClick={() => void handleToggleAvailability(item)}
+                      onClick={() => openQuickView(item)}
                     >
-                      {item.is_available ? 'Marcar agotado' : 'Reactivar'}
+                      <Icon name="visibility" size={16} />
+                      <span>Detalle</span>
                     </button>
-                  )}
-                  {canTakeOrders && item.is_available && (
-                    <button
-                      type="button"
-                      className="m3-btn m3-btn-tonal m3-btn-sm"
-                      onClick={() => navigate(`/orders?add=${item.id}`)}
-                    >
-                      <Icon name="add_shopping_cart" size={16} />
-                      <span>Comandar</span>
-                    </button>
-                  )}
+                    {canManageAvailability && (
+                      <button
+                        type="button"
+                        className="m3-btn m3-btn-outlined m3-btn-sm"
+                        disabled={isToggling}
+                        onClick={() => void handleToggleAvailability(item)}
+                      >
+                        {isToggling ? 'Guardando…' : item.is_available ? 'Marcar agotado' : 'Reactivar'}
+                      </button>
+                    )}
+                    {canTakeOrders && item.is_available && (
+                      <button
+                        type="button"
+                        className="m3-btn m3-btn-tonal m3-btn-sm"
+                        onClick={() => navigate(`/orders?add=${item.id}`)}
+                      >
+                        <Icon name="add_shopping_cart" size={16} />
+                        <span>Comandar</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </article>
+              </article>
             );
           })}
         </div>
@@ -326,6 +427,7 @@ export function MenuPage() {
           onClick={() => setQuickViewItem(null)}
         >
           <div
+            ref={modalSurfaceRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="quick-view-title"
@@ -355,6 +457,7 @@ export function MenuPage() {
                 </span>
               </div>
               <button
+                ref={modalCloseBtnRef}
                 type="button"
                 className="m3-btn m3-btn-outlined m3-btn-sm"
                 aria-label="Cerrar vista rápida"
@@ -371,9 +474,10 @@ export function MenuPage() {
               const reduced =
                 typeof window !== 'undefined' &&
                 window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              const useVideo = Boolean(clip && !reduced && !failedClips.has(clip));
               return cover ? (
                 <div className="dish-media-frame" style={{ aspectRatio: '16 / 9' }}>
-                  {clip && !reduced ? (
+                  {useVideo && clip ? (
                     <video
                       src={clip}
                       poster={cover}
@@ -382,6 +486,7 @@ export function MenuPage() {
                       muted
                       playsInline
                       style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      onError={() => markClipFailed(clip)}
                     />
                   ) : (
                     <img src={cover} alt={quickViewItem.name} />
@@ -445,8 +550,9 @@ export function MenuPage() {
                       type="button"
                       className="m3-btn m3-btn-outlined m3-btn-sm"
                       aria-label="Aumentar cantidad"
+                      disabled={quickQty >= 50}
                       style={{ minHeight: 34, width: 34, padding: 0 }}
-                      onClick={() => setQuickQty((q) => Math.min(20, q + 1))}
+                      onClick={() => setQuickQty((q) => Math.min(50, q + 1))}
                     >
                       +
                     </button>
@@ -473,9 +579,14 @@ export function MenuPage() {
                 <button
                   type="button"
                   className="m3-btn m3-btn-outlined m3-btn-sm"
+                  disabled={pendingToggleIds.has(quickViewItem.id)}
                   onClick={() => void handleToggleAvailability(quickViewItem)}
                 >
-                  {quickViewItem.is_available ? 'Marcar agotado' : 'Reactivar'}
+                  {pendingToggleIds.has(quickViewItem.id)
+                    ? 'Guardando…'
+                    : quickViewItem.is_available
+                      ? 'Marcar agotado'
+                      : 'Reactivar'}
                 </button>
               )}
 
