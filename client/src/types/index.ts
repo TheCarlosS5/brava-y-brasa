@@ -82,6 +82,25 @@ export interface Order {
   items: OrderItem[];
 }
 
+export interface AuthConfigResponse {
+  ok?: boolean;
+  demoLoginEnabled: boolean;
+  taxRate?: number;
+}
+
+export interface SseTicketResponse {
+  ok?: boolean;
+  ticket: string;
+  expiresIn: number;
+}
+
+export interface UpdateTablePayload {
+  table_number: string;
+  capacity: number;
+  zone: TableZone;
+  status: TableStatus;
+}
+
 export interface AdminSummary {
   kpis: {
     total_orders_today: number;
