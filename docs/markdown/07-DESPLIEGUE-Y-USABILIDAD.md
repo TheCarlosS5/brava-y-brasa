@@ -33,12 +33,12 @@
 ```bash
 docker compose up --build -d
 ```
-- Levanta el servicio `db` (MySQL 8.0 con volumen persistente y carga automática de `database/schema.sql` y `database/seed.sql`) y el servicio `app` (multi-stage build Node 20 Alpine exponiendo puerto `4000` con `HEALTHCHECK` en `/api/health`).
+- Levanta el servicio `mysql` (MySQL 8.0 con volumen persistente y carga automática de `database/schema.sql` y `database/seed.sql`) y el servicio `app` (multi-stage build `node:22-alpine` exponiendo puerto `4000` con `HEALTHCHECK` en `/api/health`).
 
 ### 1.4 Integración Continua (GitHub Actions)
-El flujo en `.github/workflows/` automatiza:
-- Verificación de tipos TypeScript (`tsc --noEmit`) y compilación de producción (`npm run build`).
-- Levantamiento de MySQL 8.0 en contenedor de servicio, carga de esquema/seed y ejecución de `npm test` y `npm run qa:smoke`.
+El flujo en `.github/workflows/ci.yml` automatiza:
+- Compilación completa del frontend (`npm --prefix client run build`, que ejecuta `tsc -b && vite build`).
+- Levantamiento de MySQL 8.0 en contenedor de servicio y ejecución de `npm --prefix server test` contra la base aislada `restaurant_db_test`.
 
 ---
 
@@ -47,12 +47,12 @@ El flujo en `.github/workflows/` automatiza:
 | # | Heurística de Nielsen | Evidencia Implementada en Brava & Brasa | Estado |
 |---|---|---|---|
 | **1** | **Visibilidad del estado del sistema** | Indicador de conexión SSE en barra superior, tarjetas KDS con tiempo transcurrido, cuenta regresiva de *cooldown* (`429`) y toasts de confirmación. | **Cumple (100%)** |
-| **2** | **Coincidencia sistema-mundo real** | Vocabulario gastronómico claro (*Entradas & Tapas*, *Salón Principal*, *Comanda*, *En Preparación*, *Listos*), precios decimales e íconos Material Symbols locales. | **Cumple (100%)** |
+| **2** | **Coincidencia sistema-mundo real** | Vocabulario gastronómico claro (*Entradas & Tapas*, *Salón Principal*, *Comanda*, *En Preparación*, *Listos en pase*), precios decimales e íconos Material Symbols Rounded. | **Cumple (100%)** |
 | **3** | **Control y libertad del usuario** | Cierre de modales con `Escape`, botón de retorno en `ConfirmDialog` antes de cancelar órdenes y filtro/búsqueda reversible en `/menu`. | **Cumple (100%)** |
 | **4** | **Consistencia y estándares** | Sistema de diseño unificado **Material Design 3 Expressive**, tokens consistentes en modo oscuro/claro y convenciones HTTP/REST estándar. | **Cumple (100%)** |
 | **5** | **Prevención de errores** | `ConfirmDialog` en cancelación de pedidos, bloqueo de platillos agotados en `/orders`, validación Zod en tiempo real y llaves `Idempotency-Key`. | **Cumple (100%)** |
 | **6** | **Reconocimiento antes que recuerdo** | Portadas WebP + clips MP4 en `/menu`, mapa visual de mesas por zona y pestañas numeradas `01/06..06/06` en el *Showcase*. | **Cumple (100%)** |
-| **7** | **Flexibilidad y eficiencia de uso** | Acceso rápido por rol tras login, conmutador de disponibilidad en 1 clic en `/admin`, filtros de estado y alertas sonoras opcionales en `/kitchen`. | **Cumple (100%)** |
+| **7** | **Flexibilidad y eficiencia de uso** | Acceso rápido por rol tras login, conmutador de disponibilidad en 1 clic en `/menu` (`admin`/`kitchen`), filtros por zona/*Solo retrasadas* y alertas sonoras en `/kitchen`. | **Cumple (100%)** |
 | **8** | **Diseño estético y minimalista** | Tipografía editorial limpia, jerarquía clara por contraste, ausencia de ruido visual y alternancia equilibrada en el *Showcase*. | **Cumple (100%)** |
 | **9** | **Ayuda a reconocer, diagnosticar y recuperarse de errores** | Mensajes de error legibles en español (`400`, `401`, `403`, `409`, `429`), temporizador de espera en login y reconexión automática SSE. | **Cumple (100%)** |
 | **10** | **Ayuda y documentación** | Manual de Usuario por rol (`09-MANUAL-DE-USUARIO.md`), prototipo wireframe de 6 vistas y colección Postman documentada de 27 endpoints. | **Cumple (100%)** |

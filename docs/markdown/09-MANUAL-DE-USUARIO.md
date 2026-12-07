@@ -19,7 +19,7 @@
 ![Showcase Móvil](../evidencias-pantallas/03-hero-mobile.png)
 
 ### 1.2 Carta Digital y Vista Rápida (`/menu`)
-- Desde la barra superior, pulse **Carta** (`/menu`) para ver los 18 platillos organizados en 6 categorías.
+- Desde la barra lateral o superior, pulse **Menú** (`/menu`) para ver los 18 platillos organizados en 6 categorías.
 - Utilice los botones de categoría o el campo de búsqueda para filtrar en tiempo real.
 - Pase el cursor sobre cualquier tarjeta para ver su clip MP4 o pulse **Vista rápida** para abrir el modal *Quick-View* (cierre con `Escape` o el botón Cerrar).
 
@@ -42,7 +42,7 @@
 1. **Seleccionar Mesa:** En el mapa superior agrupado por zona (*Salón Principal*, *Terraza*, *Barra*), haga clic en una mesa disponible (ej. `M-03`).
 2. **Armar Comanda:** Pulse sobre los platillos del catálogo, ajuste cantidades, agregue notas por ítem o notas generales del cliente y verifique el cálculo automático de subtotal, impuesto y total.
 3. **Enviar a Cocina:** Pulse **Enviar comanda a Cocina**. La mesa cambiará automáticamente a estado `occupied` y cocina recibirá la orden al instante.
-4. **Entregar o Cancelar:** Cuando cocina marque un pedido como `ready`, pulse **Marcar servido**. Si necesita cancelar un pedido `pending` o `preparing`, pulse **Cancelar** y confirme en el diálogo `ConfirmDialog`.
+4. **Entregar o Cancelar:** Cuando cocina marque un pedido como `ready`, pulse **Entregar (Servido)**. Si necesita cancelar un pedido (`pending`, `preparing` o `ready`), pulse **Cancelar** y confirme en el diálogo `ConfirmDialog`.
 
 ![Gestión de Mesas y Pedidos](../evidencias-pantallas/06-orders-desktop.png)
 
@@ -50,11 +50,11 @@
 
 ## 4. Rol Cocina — Tablero KDS (`/kitchen`)
 
-1. **Columnas en Tiempo Real:** Visualice las comandas organizadas en **Pendientes**, **En Preparación** y **Listos**.
-2. **Filtros y Alerta Sonora:** Active el botón de sonido en la barra del KDS para escuchar un timbre discreto cuando ingrese una nueva orden y filtre por estado si lo requiere.
+1. **Columnas en Tiempo Real:** Visualice las comandas organizadas en **Pendientes**, **En Preparación** y **Listos en pase**.
+2. **Filtros y Alerta Sonora:** Active el botón de sonido en la barra del KDS para escuchar un timbre discreto cuando ingrese una nueva orden y filtre por **zona** o **Solo retrasadas** si lo requiere.
 3. **Avanzar Pedidos e Ítems:**
    - Pulse **Iniciar preparación** para mover una comanda de *Pendientes* a *En Preparación*.
-   - Puede marcar cada plato individualmente (`queued` → `cooking` → `ready`) o pulsar **Marcar listo** para notificar al mesero.
+   - Puede marcar cada plato individualmente (`queued` → `cooking` → `ready`) o pulsar **Marcar todo listo** para notificar al mesero.
 
 ![Tablero KDS Cocina](../evidencias-pantallas/07-kitchen-desktop.png)
 
@@ -62,10 +62,10 @@
 
 ## 5. Rol Administrador (`/admin`)
 
-1. **Métricas del Día:** En la pestaña principal consulte ventas servidas hoy, pedidos activos, pedidos servidos, tiempo promedio de servicio y top 5 platillos.
-2. **Gestión de Menú:** Cree, edite, alterne disponibilidad o elimine categorías y platillos (con soporte de precios decimales exactos como `19.99`).
+1. **Métricas del Día:** En la pestaña principal consulte ventas servidas hoy, pedidos activos, **Tiempo medio cocina** (`pending` → `ready`), ticket promedio, historial reciente y top 5 platillos.
+2. **Gestión de Menú:** Cree, edite o elimine categorías y platillos (con soporte de precios decimales exactos como `19.99`); la disponibilidad en 1 clic también está disponible en `/menu` para `admin` y `kitchen`.
 3. **Gestión de Mesas:** Cree nuevas mesas, edite su capacidad/zona o elimine mesas sin historial.
-4. **Tema Oscuro / Claro:** Pulse el botón **Alternar tema** en la barra superior para cambiar entre modo oscuro y modo claro en cualquier momento.
+4. **Tema Oscuro / Claro:** Pulse el botón de cambio de tema en el *Navigation Rail* lateral (o en la barra superior en móvil) para cambiar entre modo oscuro y modo claro en cualquier momento.
 
 ![Panel Admin Modo Oscuro](../evidencias-pantallas/08-admin-desktop.png)
 ![Panel Admin Modo Claro](../evidencias-pantallas/09-admin-light.png)
