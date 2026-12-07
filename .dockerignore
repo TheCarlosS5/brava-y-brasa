@@ -1,0 +1,11 @@
+.git
+.github
+**/node_modules
+.env*
+videos
+docs
+client/dist
+*.log
+*.tsbuildinfo
+server/src/tests
+scripts

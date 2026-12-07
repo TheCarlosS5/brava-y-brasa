@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, "work/**"]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: rootpass
+          MYSQL_DATABASE: restaurant_db_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -prootpass"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install client dependencies & build
+        run: |
+          npm --prefix client ci
+          npm --prefix client run build
+
+      - name: Install server dependencies
+        run: npm --prefix server ci
+
+      - name: Run backend API tests
+        env:
+          NODE_ENV: test
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: rootpass
+          DB_NAME: restaurant_db_test
+          JWT_SECRET: ci-test-secret-with-at-least-32-characters-long
+          ALLOW_DEMO_LOGIN: "true"
+          TAX_RATE: "0.16"
+        run: npm --prefix server test
