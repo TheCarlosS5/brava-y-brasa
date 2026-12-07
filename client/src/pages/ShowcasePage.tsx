@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -10,6 +10,7 @@ import { getDishImageUrl } from '../utils/dishMedia';
 import './ShowcasePage.css';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 interface ChapterDef {
   key: VideoKey;
@@ -119,6 +120,19 @@ const CHAPTER_RANGES = CHAPTERS.reduce<Array<{ startGlobal: number; endGlobal: n
   []
 );
 
+const MAX_LRU_BITMAPS = 240;
+const MAX_CONCURRENT_DECODES = 8;
+
+const KEYFRAME_KEYS = new Set<string>();
+CHAPTERS.forEach((ch) => {
+  const len = chapterLen(ch);
+  const steps = Math.min(14, len - 1);
+  for (let step = 0; step <= steps; step++) {
+    const f = Math.round(ch.startFrame + ((len - 1) * step) / steps);
+    KEYFRAME_KEYS.add(`${ch.key}:${f}`);
+  }
+});
+
 function resolveGlobalFrame(globalIdx: number): { chapterIndex: number; localFrame: number } {
   const clamped = Math.max(0, Math.min(TOTAL_FRAMES - 1, globalIdx));
   for (let i = 0; i < CHAPTERS.length; i++) {
@@ -131,22 +145,27 @@ function resolveGlobalFrame(globalIdx: number): { chapterIndex: number; localFra
   return { chapterIndex: last, localFrame: CHAPTERS[last].endFrame };
 }
 
+function getSourceDimensions(img: ImageBitmap | HTMLImageElement): { w: number; h: number } {
+  if (img instanceof HTMLImageElement) {
+    return { w: img.naturalWidth || 1280, h: img.naturalHeight || 720 };
+  }
+  return { w: img.width || 1280, h: img.height || 720 };
+}
+
 function drawImageCover(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  img: ImageBitmap | HTMLImageElement,
   canvas: HTMLCanvasElement,
   mirrored: boolean
 ) {
   const cw = canvas.width;
   const ch = canvas.height;
-  const iw = img.naturalWidth || 1280;
-  const ih = img.naturalHeight || 720;
+  const { w: iw, h: ih } = getSourceDimensions(img);
   const scale = Math.max(cw / iw, ch / ih);
   const dw = iw * scale;
   const dh = ih * scale;
   const dx = (cw - dw) / 2;
   const dy = (ch - dh) / 2;
-  ctx.clearRect(0, 0, cw, ch);
   if (mirrored) {
     ctx.save();
     ctx.translate(cw, 0);
@@ -181,12 +200,24 @@ export function ShowcasePage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const copyRef = useRef<HTMLDivElement>(null);
   const finaleRef = useRef<HTMLElement>(null);
   const chapterFillRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const imagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const keyframeBitmapsRef = useRef<Map<string, ImageBitmap>>(new Map());
+  const bitmapsRef = useRef<Map<string, ImageBitmap>>(new Map());
+  const decodingSetRef = useRef<Set<string>>(new Set());
+  const keyframeQueueRef = useRef<Array<{ cacheKey: string; globalIdx: number }>>([]);
+  const activeDecodesRef = useRef(0);
+  const cancelledRef = useRef(false);
   const currentFrameRef = useRef(0);
+  const scrubStateRef = useRef({ frame: 0 });
+  const isChapterJumpingRef = useRef(false);
+  const lastDatasetFrameRef = useRef<number>(-1);
+  const lastExactPaintedRef = useRef<number>(-1);
+  const lastPaintedKeyRef = useRef<string>('');
   const scrollTriggerRef = useRef<ScrollTrigger | null>(null);
 
   const [activeChapter, setActiveChapter] = useState(0);
@@ -215,91 +246,288 @@ export function ShowcasePage() {
     loadFeatured();
   }, [loadFeatured]);
 
-  // Helper to paint a frame and update chapter progress without re-rendering React on every frame
-  const paintFrame = (globalIdx: number) => {
-    const clamped = Math.max(0, Math.min(TOTAL_FRAMES - 1, globalIdx));
-    const { chapterIndex, localFrame } = resolveGlobalFrame(clamped);
-    const chObj = CHAPTERS[chapterIndex];
-    const chKey = chObj.key;
-
-    CHAPTER_RANGES.forEach((range, idx) => {
-      const fillEl = chapterFillRefs.current[idx];
-      if (!fillEl) return;
-      let fill = 0;
-      if (clamped >= range.endGlobal) {
-        fill = 1;
-      } else if (clamped >= range.startGlobal) {
-        fill = (clamped - range.startGlobal + 1) / range.len;
-      }
-      fillEl.style.transform = `scaleX(${fill.toFixed(4)})`;
-    });
-
+  const getCanvasContext = useCallback((): CanvasRenderingContext2D | null => {
+    if (ctxRef.current) return ctxRef.current;
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (canvas && ctx) {
-      canvas.dataset.frame = String(clamped + 1);
-      let img = imagesRef.current.get(`${chKey}:${localFrame}`);
-      if (!img || !img.complete || img.naturalWidth === 0) {
-        const len = chapterLen(chObj);
-        for (let delta = 1; delta < len; delta++) {
-          const back = imagesRef.current.get(`${chKey}:${Math.max(chObj.startFrame, localFrame - delta)}`);
-          if (back?.complete && back.naturalWidth > 0) {
-            img = back;
-            break;
-          }
-          const fwd = imagesRef.current.get(
-            `${chKey}:${Math.min(chObj.endFrame, localFrame + delta)}`
-          );
-          if (fwd?.complete && fwd.naturalWidth > 0) {
-            img = fwd;
-            break;
-          }
-        }
-      }
+    if (!canvas) return null;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (ctx) ctxRef.current = ctx;
+    return ctx;
+  }, []);
 
-      if (img?.complete && img.naturalWidth > 0) {
-        drawImageCover(ctx, img, canvas, chObj.mirrored);
+  const getDecodedFrame = useCallback((cacheKey: string): ImageBitmap | null => {
+    const kf = keyframeBitmapsRef.current.get(cacheKey);
+    if (kf) return kf;
+    const bmp = bitmapsRef.current.get(cacheKey);
+    if (bmp) {
+      bitmapsRef.current.delete(cacheKey);
+      bitmapsRef.current.set(cacheKey, bmp);
+      return bmp;
+    }
+    return null;
+  }, []);
+
+  const storeDecodedBitmap = useCallback((cacheKey: string, bmp: ImageBitmap) => {
+    if (KEYFRAME_KEYS.has(cacheKey)) {
+      keyframeBitmapsRef.current.set(cacheKey, bmp);
+      return;
+    }
+    const existing = bitmapsRef.current.get(cacheKey);
+    if (existing && existing !== bmp) {
+      existing.close();
+    }
+    bitmapsRef.current.delete(cacheKey);
+    bitmapsRef.current.set(cacheKey, bmp);
+
+    while (bitmapsRef.current.size > MAX_LRU_BITMAPS) {
+      const oldest = bitmapsRef.current.entries().next().value as [string, ImageBitmap] | undefined;
+      if (!oldest) break;
+      bitmapsRef.current.delete(oldest[0]);
+      oldest[1].close();
+    }
+  }, []);
+
+  const loadFrameRef = useRef<(key: VideoKey, frame: number, globalIdx: number, priority?: boolean) => void>(() => {});
+  const paintFrameRef = useRef<(globalIdx: number, skipDecodePump?: boolean) => void>(() => {});
+
+  const pickNextDecodeCandidate = useCallback((): { cacheKey: string; globalIdx: number } | null => {
+    const center = currentFrameRef.current;
+
+    // 1. Always prioritize the exact center frame and nearest lookahead/lookbehind frames first
+    for (let step = 0; step <= 72; step++) {
+      const candidates = step === 0 ? [center] : [center + step, center - step];
+      for (const idx of candidates) {
+        if (idx < 0 || idx >= TOTAL_FRAMES) continue;
+        if (step > 32 && idx < center) continue;
+        const { chapterIndex, localFrame } = resolveGlobalFrame(idx);
+        const key = CHAPTERS[chapterIndex].key;
+        const cacheKey = `${key}:${localFrame}`;
+        if (keyframeBitmapsRef.current.has(cacheKey) || bitmapsRef.current.has(cacheKey)) continue;
+        if (decodingSetRef.current.has(cacheKey)) continue;
+
+        const img = imagesRef.current.get(cacheKey);
+        if (img?.complete && img.naturalWidth > 0) {
+          return { cacheKey, globalIdx: idx };
+        }
+        if (step <= 28) {
+          loadFrameRef.current(key, localFrame, idx, true);
+        }
       }
     }
 
-    setActiveChapter((prev) => (prev !== chapterIndex ? chapterIndex : prev));
-  };
+    // 2. Otherwise decode any remaining loaded chapter keyframes
+    while (keyframeQueueRef.current.length > 0) {
+      const next = keyframeQueueRef.current.shift()!;
+      if (keyframeBitmapsRef.current.has(next.cacheKey) || decodingSetRef.current.has(next.cacheKey)) {
+        continue;
+      }
+      const img = imagesRef.current.get(next.cacheKey);
+      if (img?.complete && img.naturalWidth > 0) {
+        return next;
+      }
+    }
 
-  // Preload anchor frames immediately, then stream remaining frames rapidly
-  useEffect(() => {
-    let cancelled = false;
-    const loadOne = (key: VideoKey, frame: number) => {
-      const cacheKey = `${key}:${frame}`;
-      const maybeRepaint = () => {
-        if (cancelled) return;
-        const cur = resolveGlobalFrame(currentFrameRef.current);
-        if (CHAPTERS[cur.chapterIndex].key === key) {
-          paintFrame(currentFrameRef.current);
+    return null;
+  }, []);
+
+  const drainDecodeQueue = useCallback(() => {
+    if (cancelledRef.current || typeof createImageBitmap !== 'function') return;
+
+    while (activeDecodesRef.current < MAX_CONCURRENT_DECODES) {
+      const candidate = pickNextDecodeCandidate();
+      if (!candidate) break;
+
+      const { cacheKey } = candidate;
+      const img = imagesRef.current.get(cacheKey);
+      if (!img || !img.complete || img.naturalWidth === 0) continue;
+
+      decodingSetRef.current.add(cacheKey);
+      activeDecodesRef.current += 1;
+
+      createImageBitmap(img)
+        .then((bmp) => {
+          if (cancelledRef.current) {
+            bmp.close();
+            return;
+          }
+          storeDecodedBitmap(cacheKey, bmp);
+
+          const curGlobal = currentFrameRef.current;
+          const cur = resolveGlobalFrame(curGlobal);
+          const curKey = `${CHAPTERS[cur.chapterIndex].key}:${cur.localFrame}`;
+          if (curKey === cacheKey) {
+            paintFrameRef.current(curGlobal, true);
+          } else if (lastExactPaintedRef.current !== curGlobal && lastPaintedKeyRef.current === '') {
+            paintFrameRef.current(curGlobal, true);
+          }
+        })
+        .catch(() => {
+          // Ignore individual frame decode failures
+        })
+        .finally(() => {
+          decodingSetRef.current.delete(cacheKey);
+          activeDecodesRef.current = Math.max(0, activeDecodesRef.current - 1);
+          if (!cancelledRef.current) {
+            drainDecodeQueue();
+          }
+        });
+    }
+  }, [pickNextDecodeCandidate, storeDecodedBitmap]);
+
+  const queueDecode = useCallback(
+    (cacheKey: string, globalIdx: number) => {
+      if (typeof createImageBitmap !== 'function') return;
+      if (keyframeBitmapsRef.current.has(cacheKey) || bitmapsRef.current.has(cacheKey)) return;
+      if (decodingSetRef.current.has(cacheKey)) return;
+      if (KEYFRAME_KEYS.has(cacheKey)) {
+        keyframeQueueRef.current.push({ cacheKey, globalIdx });
+      }
+      drainDecodeQueue();
+    },
+    [drainDecodeQueue]
+  );
+
+  // Helper to paint a frame and update chapter progress without re-rendering React on every frame
+  const paintFrame = useCallback(
+    (globalIdx: number, skipDecodePump = false) => {
+      const clamped = Math.max(0, Math.min(TOTAL_FRAMES - 1, globalIdx));
+      const { chapterIndex, localFrame } = resolveGlobalFrame(clamped);
+      const chObj = CHAPTERS[chapterIndex];
+      const chKey = chObj.key;
+      const exactKey = `${chKey}:${localFrame}`;
+
+      CHAPTER_RANGES.forEach((range, idx) => {
+        const fillEl = chapterFillRefs.current[idx];
+        if (!fillEl) return;
+        let fill = 0;
+        if (clamped >= range.endGlobal) {
+          fill = 1;
+        } else if (clamped >= range.startGlobal) {
+          fill = (clamped - range.startGlobal + 1) / range.len;
         }
-      };
+        fillEl.style.transform = `scaleX(${fill.toFixed(4)})`;
+      });
 
+      const canvas = canvasRef.current;
+      const ctx = getCanvasContext();
+      if (canvas && ctx) {
+        if (lastDatasetFrameRef.current !== clamped) {
+          lastDatasetFrameRef.current = clamped;
+          canvas.dataset.frame = String(clamped + 1);
+        }
+
+        let drawableKey = exactKey;
+        let drawable: ImageBitmap | HTMLImageElement | null = getDecodedFrame(exactKey);
+        if (drawable) {
+          lastExactPaintedRef.current = clamped;
+        } else {
+          // Draw exact loaded HTMLImageElement immediately so frames are NEVER skipped,
+          // while prioritizing GPU-ready ImageBitmap decode for smooth subsequent scrubs.
+          const exactImg = imagesRef.current.get(exactKey);
+          if (exactImg?.complete && exactImg.naturalWidth > 0) {
+            drawable = exactImg;
+            lastExactPaintedRef.current = clamped;
+          } else {
+            loadFrameRef.current(chKey, localFrame, clamped, true);
+            const len = chapterLen(chObj);
+            for (let delta = 1; delta < len; delta++) {
+              const backF = Math.max(chObj.startFrame, localFrame - delta);
+              const backKey = `${chKey}:${backF}`;
+              const backBmp = getDecodedFrame(backKey);
+              if (backBmp) {
+                drawable = backBmp;
+                drawableKey = backKey;
+                break;
+              }
+              const backImg = imagesRef.current.get(backKey);
+              if (backImg?.complete && backImg.naturalWidth > 0) {
+                drawable = backImg;
+                drawableKey = backKey;
+                break;
+              }
+              const fwdF = Math.min(chObj.endFrame, localFrame + delta);
+              const fwdKey = `${chKey}:${fwdF}`;
+              const fwdBmp = getDecodedFrame(fwdKey);
+              if (fwdBmp) {
+                drawable = fwdBmp;
+                drawableKey = fwdKey;
+                break;
+              }
+              const fwdImg = imagesRef.current.get(fwdKey);
+              if (fwdImg?.complete && fwdImg.naturalWidth > 0) {
+                drawable = fwdImg;
+                drawableKey = fwdKey;
+                break;
+              }
+            }
+          }
+        }
+
+        if (!skipDecodePump) {
+          drainDecodeQueue();
+        }
+
+        if (drawable && lastPaintedKeyRef.current !== drawableKey) {
+          lastPaintedKeyRef.current = drawableKey;
+          drawImageCover(ctx, drawable, canvas, chObj.mirrored);
+        }
+      }
+
+      setActiveChapter((prev) => (prev !== chapterIndex ? chapterIndex : prev));
+    },
+    [drainDecodeQueue, getCanvasContext, getDecodedFrame]
+  );
+
+  paintFrameRef.current = paintFrame;
+
+  // Preload anchor frames immediately, then warm HTTP cache gently without blocking main thread
+  useEffect(() => {
+    cancelledRef.current = false;
+
+    const loadOne = (key: VideoKey, frame: number, globalIdx: number) => {
+      const cacheKey = `${key}:${frame}`;
       const existing = imagesRef.current.get(cacheKey);
       if (existing) {
         if (existing.complete && existing.naturalWidth > 0) {
-          maybeRepaint();
-        } else {
-          existing.addEventListener('load', maybeRepaint, { once: true });
+          queueDecode(cacheKey, globalIdx);
         }
         return;
       }
+
       const img = new Image();
       img.decoding = 'async';
-      img.addEventListener('load', maybeRepaint, { once: true });
+      img.addEventListener(
+        'load',
+        () => {
+          if (cancelledRef.current) return;
+          const diff = globalIdx - currentFrameRef.current;
+          if (KEYFRAME_KEYS.has(cacheKey) || (diff >= -20 && diff <= 72)) {
+            queueDecode(cacheKey, globalIdx);
+          }
+          if (typeof createImageBitmap !== 'function') {
+            const cur = resolveGlobalFrame(currentFrameRef.current);
+            if (CHAPTERS[cur.chapterIndex].key === key) {
+              paintFrameRef.current(currentFrameRef.current, true);
+            }
+          }
+        },
+        { once: true }
+      );
       img.src = frameUrl(key, frame);
       imagesRef.current.set(cacheKey, img);
     };
 
-    // 1. Keyframes across all 6 chapters for instant scroll scrubbing
-    CHAPTERS.forEach((ch) => {
+    loadFrameRef.current = loadOne;
+
+    // 1. Keyframes across all 6 chapters for instant scroll scrubbing & pill jumps
+    CHAPTERS.forEach((ch, chIdx) => {
       const len = chapterLen(ch);
-      for (let step = 0; step <= 6; step++) {
-        const f = Math.round(ch.startFrame + ((len - 1) * step) / 6);
-        loadOne(ch.key, f);
+      const range = CHAPTER_RANGES[chIdx];
+      const steps = Math.min(14, len - 1);
+      for (let step = 0; step <= steps; step++) {
+        const f = Math.round(ch.startFrame + ((len - 1) * step) / steps);
+        const gIdx = range.startGlobal + (f - ch.startFrame);
+        loadOne(ch.key, f, gIdx);
       }
     });
 
@@ -309,19 +537,20 @@ export function ShowcasePage() {
     );
     if (reducedMotion || saveData) {
       return () => {
-        cancelled = true;
+        cancelledRef.current = true;
       };
     }
 
-    // 2. High-throughput progressive preload of full sequences (~400ms total on localhost)
+    // 2. Gentle progressive HTTP preload of remaining sequences; decoding runs off-main-thread on demand
     let chCursor = 0;
     let fCursor = CHAPTERS[0].startFrame;
     const pump = () => {
-      if (cancelled) return;
+      if (cancelledRef.current) return;
       let batch = 0;
-      while (batch < 24 && chCursor < CHAPTERS.length) {
+      while (batch < 16 && chCursor < CHAPTERS.length) {
         const ch = CHAPTERS[chCursor];
-        loadOne(ch.key, fCursor);
+        const gIdx = CHAPTER_RANGES[chCursor].startGlobal + (fCursor - ch.startFrame);
+        loadOne(ch.key, fCursor, gIdx);
         fCursor++;
         if (fCursor > ch.endFrame) {
           chCursor++;
@@ -335,29 +564,47 @@ export function ShowcasePage() {
         setTimeout(pump, 16);
       }
     };
-    const timer = setTimeout(pump, 30);
+    const timer = setTimeout(pump, 60);
 
     return () => {
-      cancelled = true;
+      cancelledRef.current = true;
       clearTimeout(timer);
+      keyframeQueueRef.current = [];
+      decodingSetRef.current.clear();
+      keyframeBitmapsRef.current.forEach((bmp) => bmp.close());
+      keyframeBitmapsRef.current.clear();
+      bitmapsRef.current.forEach((bmp) => bmp.close());
+      bitmapsRef.current.clear();
+      imagesRef.current.clear();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [queueDecode]);
 
-  // Size canvas cleanly to viewport DPR
+  // Size canvas cleanly (capped to match 720p source without excess fill-rate cost) and debounce resize
   useEffect(() => {
+    let resizeTimer: number | null = null;
     const syncSize = () => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-      canvas.width = Math.round(window.innerWidth * dpr);
-      canvas.height = Math.round(window.innerHeight * dpr);
-      paintFrame(currentFrameRef.current);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      const nextW = Math.min(1920, Math.round(window.innerWidth * dpr));
+      const nextH = Math.min(1080, Math.round(window.innerHeight * dpr));
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+        lastPaintedKeyRef.current = '';
+        paintFrameRef.current(currentFrameRef.current);
+      }
     };
     syncSize();
-    window.addEventListener('resize', syncSize);
-    return () => window.removeEventListener('resize', syncSize);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const onResize = () => {
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(syncSize, 120);
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
 
   // GSAP ScrollTrigger scrub across curated commercial frames (works with reduced motion via 1:1 scrub: true)
@@ -367,43 +614,28 @@ export function ShowcasePage() {
       const stage = stageRef.current;
       if (!stage) return;
 
-      const state = { frame: 0 };
+      const state = scrubStateRef.current;
+      state.frame = 0;
       const tween = gsap.to(state, {
         frame: TOTAL_FRAMES - 1,
         ease: 'none',
         onUpdate: () => {
+          if (isChapterJumpingRef.current) return;
           const idx = Math.round(state.frame);
           if (idx !== currentFrameRef.current) {
             currentFrameRef.current = idx;
-            paintFrame(idx);
+            paintFrameRef.current(idx);
           }
         },
         scrollTrigger: {
           trigger: stage,
           start: 'top top',
-          end: '+=3000',
+          end: () => `+=${TOTAL_FRAMES * 10}`,
           pin: true,
-          scrub: reduced ? true : 0.14,
+          scrub: reduced ? true : 0.85,
           invalidateOnRefresh: true,
         },
       });
-
-      if (!reduced && canvasRef.current) {
-        gsap.fromTo(
-          canvasRef.current,
-          { scale: 1.035 },
-          {
-            scale: 1,
-            ease: 'none',
-            scrollTrigger: {
-              trigger: stage,
-              start: 'top top',
-              end: '+=3000',
-              scrub: true,
-            },
-          }
-        );
-      }
 
       scrollTriggerRef.current = tween.scrollTrigger ?? null;
     },
@@ -515,10 +747,9 @@ export function ShowcasePage() {
       if (wordmark) {
         gsap.fromTo(
           wordmark,
-          { scale: 0.96, letterSpacing: '-0.055em' },
+          { scale: 0.96 },
           {
             scale: 1.02,
-            letterSpacing: '-0.015em',
             ease: 'none',
             scrollTrigger: {
               trigger: finaleEl,
@@ -544,11 +775,18 @@ export function ShowcasePage() {
     if (st) {
       const progress = targetFrame / (TOTAL_FRAMES - 1);
       const scrollTarget = Math.round(st.start + (st.end - st.start) * progress);
+      isChapterJumpingRef.current = true;
+      scrubStateRef.current.frame = targetFrame;
+      currentFrameRef.current = targetFrame;
+      paintFrame(targetFrame);
       st.scroll(scrollTarget);
       st.update();
       st.getTween()?.progress(1);
-      currentFrameRef.current = targetFrame;
-      paintFrame(targetFrame);
+      requestAnimationFrame(() => {
+        st.getTween()?.progress(1);
+        scrubStateRef.current.frame = targetFrame;
+        isChapterJumpingRef.current = false;
+      });
     } else {
       currentFrameRef.current = targetFrame;
       paintFrame(targetFrame);
@@ -663,6 +901,37 @@ export function ShowcasePage() {
         </div>
       </section>
 
+      <ShowcaseBelowFold
+        featured={featured}
+        featuredLoading={featuredLoading}
+        featuredError={featuredError}
+        menuCount={menuCount}
+        loadFeatured={loadFeatured}
+        finaleRef={finaleRef}
+      />
+    </div>
+  );
+}
+
+interface ShowcaseBelowFoldProps {
+  featured: MenuItem[];
+  featuredLoading: boolean;
+  featuredError: string | null;
+  menuCount: number;
+  loadFeatured: () => void;
+  finaleRef: RefObject<HTMLElement | null>;
+}
+
+const ShowcaseBelowFold = memo(function ShowcaseBelowFold({
+  featured,
+  featuredLoading,
+  featuredError,
+  menuCount,
+  loadFeatured,
+  finaleRef,
+}: ShowcaseBelowFoldProps) {
+  return (
+    <>
       <section className="showcase-sections">
         <div>
           <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
@@ -924,6 +1193,6 @@ export function ShowcasePage() {
           </div>
         </div>
       </footer>
-    </div>
+    </>
   );
-}
+});
