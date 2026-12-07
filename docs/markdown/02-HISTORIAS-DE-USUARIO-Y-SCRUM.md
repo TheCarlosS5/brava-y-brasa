@@ -8,14 +8,28 @@
 
 ---
 
-## 1. Marco Metodológico Scrum (4 Sprints)
+## 1. Marco Metodológico Scrum (4 Semanas / 4 Sprints) y Rúbrica de Evaluación
 
-| Sprint | Enfoque Principal | Entregables Clave |
+### 1.1 Cronograma de Cuatro Semanas (Proyecto #5 ADSO)
+| Semana / Sprint | Enfoque Principal | Entregables Clave en Brava & Brasa | Estado |
+|---|---|---|---|
+| **Semana 1 — Sprint 1 (Análisis y Diseño)** | Identificar problema y usuarios; requisitos funcionales y no funcionales; historias de usuario; modelo ER; prototipo de interfaces. | `01-ESPECIFICACION-Y-REQUISITOS.md` (36 RF, 12 RNF), `02-HISTORIAS-DE-USUARIO-Y-SCRUM.md` (36 HU/CU), MER de 7 tablas (`database/schema.sql`), `wireframe-navegacion.html` (6 vistas) y Showcase 6 capítulos (753 frames). | **Completada (100%)** |
+| **Semana 2 — Sprint 2 (Desarrollo del Backend)** | Crear base de datos; implementar API REST; autenticación y autorización; CRUD; documentar endpoints. | MySQL 8.0 (`schema.sql` + `seed.sql`), 27 endpoints (`server/src/routes/`), JWT HS256 + `bcryptjs` + RBAC, `rateLimit.js` (`429`), tickets SSE (`POST /api/auth/sse-ticket`), `Idempotency-Key`, `04-DISENO-API-REST.md` y Postman 27/27. | **Completada (100%)** |
+| **Semana 3 — Sprint 3 (Desarrollo del Frontend)** | Construir interfaces; integrar frontend con API; validaciones; funcionalidades principales; pruebas de integración. | React 19 + TypeScript + M3 Expressive (`/`, `/menu`, `/login`, `/orders`, `/kitchen`, `/admin`), `ConfirmDialog`, `CooldownBanner` (`429`), `RealtimeContext` con debounce, KDS `GSAP Flip` + WebAudio, y 8 suites `api.test.js`. | **Completada (100%)** |
+| **Semana 4 — Sprint 4 (Pruebas y Despliegue)** | Pruebas funcionales y de usabilidad; corrección de errores; empaquetado/despliegue en servidor; documentación y sustentación. | `scripts/verify-e2e.mjs` (Playwright multi-rol + 9 capturas), `scripts/smoke-prod.mjs`, `Dockerfile` + `docker-compose.yml`, CI verde en GitHub Actions y paquete documental Word/Markdown/diagramas listo para sustentación. | **Completada (100%)** |
+
+### 1.2 Rúbrica de Evaluación (100 Puntos) y 7 Reglas de IA
+| Criterio de Evaluación | Puntos | Evidencia Principal en el Repositorio |
 |---|---|---|
-| **Sprint 1** | Experiencia Pública, Showcase y Carta Digital | Showcase de 6 capítulos (753 fotogramas WebP), soporte `prefers-reduced-motion`, carta de 6 categorías y 18 platillos con portadas WebP y clips MP4. |
-| **Sprint 2** | Seguridad, Autenticación, RBAC y Tiempo Real | JWT + bcryptjs, RBAC (`admin`, `waiter`, `kitchen`), Helmet, Rate Limiting con *cooldown*, tickets SSE efímeros (`POST /api/auth/sse-ticket`) y `GET /api/events`. |
-| **Sprint 3** | Operación en Sala y Cocina (KDS) | Mapa de 10 mesas, constructor de comandas con `Idempotency-Key` y `TAX_RATE`, transacciones ACID, tablero KDS con `GSAP Flip`, audio WebAudio y `ConfirmDialog`. |
-| **Sprint 4** | Administración, Quick-View, QA y Documentación | CRUD completo (categorías, platillos, mesas con `PUT`), KPIs diarios, tema claro/oscuro, modal *Quick-View*, suite `verify-e2e.mjs` + `smoke-prod.mjs` y documentación SENA v2.0. |
+| Análisis de requisitos e historias de usuario | **10** | `01-ESPECIFICACION-Y-REQUISITOS.md` (36 RF, 12 RNF) y `02-HISTORIAS-DE-USUARIO-Y-SCRUM.md` (36 HU, 36 CU). |
+| Diseño de arquitectura y base de datos | **15** | `03-ARQUITECTURA-BD-Y-UML.md`, 7 diagramas PNG y `database/schema.sql` (7 tablas 3FN). |
+| Desarrollo del backend | **15** | `server/src/` (27 endpoints, ACID `FOR UPDATE`, `Idempotency-Key`, Helmet, `rateLimit.js`). |
+| Desarrollo del frontend | **15** | `client/src/` (6 rutas, GSAP ScrollTrigger/Flip, M3 Expressive, `ConfirmDialog`, cooldown 429). |
+| Integración y funcionamiento | **15** | Tiempo real SSE (`GET /api/events?ticket=`), cálculo `TAX_RATE` y sincronía sala-cocina-admin. |
+| Pruebas de software y calidad | **15** | `server/src/tests/api.test.js` (8 suites), `verify-e2e.mjs`, `smoke-prod.mjs` y `05-PLAN-DE-PRUEBAS-Y-CALIDAD.md`. |
+| Uso responsable y documentado de IA | **5** | `06-USO-DE-IA-PROMPTS-Y-SUSTENTACION.md` (cumplimiento de las 7 reglas de revisión, GitHub, prompts y pruebas). |
+| Sustentación y dominio técnico | **10** | Guion cronometrado de 15 min (`06`), manual por rol (`09`) y riesgos/costos (`08`). |
+| **Total** | **100** | **100 / 100 cubiertos** |
 
 ---
 
@@ -49,8 +63,8 @@
 
 #### HU-05 — Visibilidad de platos destacados y agotados (`RF-05`, `RF-08`)
 **Como** comensal **quiero** distinguir los 6 platos destacados y saber cuáles están temporalmente agotados **para** no intentar pedir un plato no disponible.
-- **Escenario Positivo:** Dado que un plato tiene `is_featured = 1`, entonces muestra la insignia de destacado en `/menu`.
-- **Escenario Borde:** Dado que *Panna Cotta de Vainilla & Frutos* tiene `is_available = 0`, entonces aparece marcada como agotada en `/menu` y deshabilitada en el constructor de pedidos.
+- **Escenario Positivo:** Dado que un plato tiene `is_featured = 1`, entonces aparece en la vitrina de destacados de `/` y muestra la insignia *"Especialidad de la casa"* en el modal *Quick-View* de `/menu`.
+- **Escenario Borde:** Dado que *Panna Cotta de Vainilla & Frutos* tiene `is_available = 0`, entonces aparece marcada como agotada en `/menu` y se omite del selector disponible en `/orders`.
 - **Escenario Error:** Dado que se consulta `GET /api/menu?featured=invalid`, entonces el validador Zod responde `400 Bad Request`.
 
 ---
@@ -77,14 +91,14 @@
 
 #### HU-09 — Canal SSE seguro mediante ticket efímero (`RF-14`, `RF-15`)
 **Como** usuario autenticado **quiero** recibir eventos en tiempo real sin exponer mi JWT en la URL **para** mantener seguridad y sincronización instantánea.
-- **Escenario Positivo:** Dado un JWT válido, cuando el cliente solicita `POST /api/auth/sse-ticket`, entonces obtiene un `ticket` de un solo uso válido por 30 s para abrir `GET /api/events?ticket=...`.
+- **Escenario Positivo:** Dado un JWT válido, cuando el cliente solicita `POST /api/auth/sse-ticket`, entonces obtiene un `ticket` hex de 48 caracteres y un solo uso válido por 60 s para abrir `GET /api/events?ticket=...`.
 - **Escenario Borde:** Dado que intento reutilizar el mismo `ticket`, entonces el servidor lo rechaza con `401 Unauthorized`.
 - **Escenario Error:** Dado una petición a `GET /api/events` sin ticket ni cabecera `Authorization`, entonces responde `401 Unauthorized`.
 
 #### HU-10 — Control de acceso RBAC en rutas y endpoints (`RF-16`)
 **Como** administrador **quiero** que cada rol acceda únicamente a sus funciones **para** evitar modificaciones no autorizadas.
-- **Escenario Positivo:** Dado un usuario `kitchen` autenticado, cuando navega a `/admin`, entonces es redirigido a `/kitchen`.
-- **Escenario Borde:** Dado un `waiter` llamando `POST /api/menu/items`, entonces la API responde `403 Forbidden`.
+- **Escenario Positivo:** Dado un usuario `kitchen` autenticado, cuando navega a `/admin`, entonces `ProtectedRoute` muestra la tarjeta *"Acceso restringido"* con opciones para ir a `/menu` o cambiar de cuenta.
+- **Escenario Borde:** Dado un `waiter` llamando `POST /api/menu`, entonces la API responde `403 Forbidden`.
 - **Escenario Error:** Dado un token expirado o manipulado, entonces la API responde `401 Unauthorized` y el cliente limpia la sesión.
 
 ---
@@ -94,20 +108,20 @@
 #### HU-11 — Mapa de mesas por zona y estado (`RF-17`, `RF-18`)
 **Como** mesero **quiero** ver las 10 mesas agrupadas por zona (*Salón Principal*, *Terraza*, *Barra*) y cambiar su estado **para** asignar comensales rápidamente.
 - **Escenario Positivo:** Dado que estoy en `/orders`, cuando selecciono la mesa `M-03` (`available`), entonces se carga como mesa activa en el constructor de comanda.
-- **Escenario Borde:** Dado que cambio `T-03` de `cleaning` a `available`, entonces todas las pantallas conectadas reciben `table.status_changed` vía SSE.
+- **Escenario Borde:** Dado que cambio `T-03` de `cleaning` a `available`, entonces todas las pantallas conectadas reciben `table.updated` vía SSE.
 - **Escenario Error:** Dado un estado inválido en `PATCH /api/tables/:id/status`, entonces responde `400 Bad Request`.
 
 #### HU-12 — Construcción y envío de comanda con Idempotencia (`RF-19`, `RF-20`, `RF-21`, `RF-22`)
 **Como** mesero **quiero** armar una comanda con cantidades y notas y enviarla a cocina **para** que se registre exactamente una vez aunque haya reintentos de red.
 - **Escenario Positivo:** Dado que selecciono `M-03`, agrego *Pizza Margherita Di Bufala* y *Limonada de Albahaca* y envío con `Idempotency-Key`, entonces el pedido se crea (`201`), calcula impuestos según `TAX_RATE` y `M-03` pasa a `occupied`.
 - **Escenario Borde:** Dado que reenvío exactamente el mismo `POST /api/orders` con el mismo `Idempotency-Key`, entonces el servidor devuelve el pedido existente sin duplicarlo en MySQL.
-- **Escenario Error:** Dado que incluyo un platillo con `is_available = 0`, entonces la transacción hace `ROLLBACK` y responde `409 Conflict`.
+- **Escenario Error:** Dado que incluyo un platillo con `is_available = 0`, entonces la transacción hace `ROLLBACK` y responde `400 Bad Request`.
 
-#### HU-13 — Paginación de pedidos en sala (`RF-23`)
-**Como** mesero **quiero** navegar por páginas de pedidos recientes **para** consultar comandas anteriores sin saturar la interfaz.
-- **Escenario Positivo:** Dado que existen más de 10 pedidos, cuando llamo `GET /api/orders?page=1&limit=10`, entonces recibo `items`, `total`, `page` y `totalPages`.
-- **Escenario Borde:** Dado que filtro por `status=served`, entonces la paginación recalcula `totalPages` sobre los resultados filtrados.
-- **Escenario Error:** Dado `limit=500` fuera de rango, entonces Zod retorna `400 Bad Request`.
+#### HU-13 — Listado y filtros de pedidos en sala (`RF-23`)
+**Como** mesero **quiero** filtrar pedidos por estado o mesa y expandir el listado cuando lo necesite **para** consultar comandas anteriores sin saturar la interfaz.
+- **Escenario Positivo:** Dado que llamo `GET /api/orders?limit=10`, entonces recibo `{ ok: true, orders }` con las últimas 10 comandas.
+- **Escenario Borde:** Dado que filtro por `status=served` o `tableId=3`, entonces el listado devuelve solo las comandas coincidentes y la UI permite alternar *Ver todos / Mostrar menos*.
+- **Escenario Error:** Dado `limit=500` o parámetro no soportado (`?page=1`), entonces Zod retorna `400 Bad Request`.
 
 #### HU-14 — Cancelación segura con ConfirmDialog y liberación de mesa (`RF-24`, `RF-36`)
 **Como** mesero **quiero** confirmar antes de cancelar un pedido **para** evitar cancelaciones accidentales y liberar la mesa si no quedan órdenes activas.
@@ -120,21 +134,21 @@
 ### Módulo D: Cocina (KDS)
 
 #### HU-15 — Tablero KDS en tiempo real con GSAP Flip (`RF-25`, `RF-26`, `RF-28`)
-**Como** cocinero **quiero** ver las comandas organizadas en *Pendientes*, *En Preparación* y *Listos* con transiciones fluidas **para** priorizar la salida de platos.
+**Como** cocinero **quiero** ver las comandas organizadas en *Pendientes*, *En Preparación* y *Listos en pase* con transiciones fluidas **para** priorizar la salida de platos.
 - **Escenario Positivo:** Dado un pedido en *Pendientes*, cuando pulso *Iniciar preparación*, entonces la tarjeta se anima con `GSAP Flip` hacia *En Preparación* sin desbordamiento horizontal.
-- **Escenario Borde:** Dado un pedido en *En Preparación*, cuando pulso *Marcar listo*, entonces pasa a *Listos* y notifica a `/orders` por SSE.
+- **Escenario Borde:** Dado un pedido en *En Preparación*, cuando pulso *Marcar todo listo*, entonces pasa a *Listos en pase* y notifica a `/orders` por SSE.
 - **Escenario Error:** Dado un intento de transición directa `pending` → `served`, entonces el backend responde `409 Conflict`.
 
 #### HU-16 — Control granular por ítem en cocina (`RF-27`)
 **Como** cocinero **quiero** marcar individualmente cada plato de una comanda como `cooking` o `ready` **para** coordinar tiempos entre parrilla, horno y barra fría.
-- **Escenario Positivo:** Dado un ítem en `queued`, cuando actualizo `PATCH /api/orders/:id/items/:itemId/status` a `cooking`, entonces el ítem cambia de estado y emite `order.item_status_changed`.
+- **Escenario Positivo:** Dado un ítem en `queued`, cuando actualizo `PATCH /api/orders/:id/items/:itemId/status` a `cooking`, entonces el ítem cambia de estado y emite `order.updated`.
 - **Escenario Borde:** Dado un ítem perteneciente a otra orden distinta al `:id`, entonces el servidor responde `404 Not Found`.
 - **Escenario Error:** Dado un `item_status` no permitido, entonces Zod responde `400 Bad Request`.
 
 #### HU-17 — Filtros y alertas sonoras en KDS (`RF-29`)
-**Como** cocinero **quiero** filtrar comandas por estado y activar alertas sonoras **para** enterarme al instante cuando entra una nueva comanda sin mirar fijamente la pantalla.
+**Como** cocinero **quiero** filtrar comandas por zona o retraso y activar alertas sonoras **para** enterarme al instante cuando entra una nueva comanda sin mirar fijamente la pantalla.
 - **Escenario Positivo:** Dado el sonido activado en `/kitchen`, cuando llega `order.created` vía SSE, entonces Web Audio API reproduce un tono breve.
-- **Escenario Borde:** Dado que filtro por `Pendientes`, entonces solo se destacan las tarjetas en espera.
+- **Escenario Borde:** Dado que filtro por zona *Terraza* o activo *Solo retrasadas*, entonces solo se muestran las comandas coincidentes.
 - **Escenario Error:** Dado que el navegador bloquea audio antes de interacción del usuario, entonces la app captura la promesa sin arrojar errores no controlados.
 
 ---
@@ -142,7 +156,7 @@
 ### Módulo E: Administración y Experiencia Transversal
 
 #### HU-18 — Panel de KPIs diarios en Admin (`RF-30`)
-**Como** administrador **quiero** visualizar ventas servidas hoy, pedidos activos, tiempo promedio de servicio y top 5 platillos **para** tomar decisiones operativas.
+**Como** administrador **quiero** visualizar ventas servidas hoy, pedidos activos, tiempo medio en cocina (`avg_prep_minutes`) y top 5 platillos **para** tomar decisiones operativas.
 - **Escenario Positivo:** Dado que entro a `/admin`, entonces veo las tarjetas KPI alimentadas por `GET /api/admin/summary`.
 - **Escenario Borde:** Dado un día sin pedidos servidos, entonces las métricas muestran `0` de forma limpia sin `NaN`.
 - **Escenario Error:** Dado un usuario `waiter` solicitando `/api/admin/summary`, entonces recibe `403 Forbidden`.
@@ -159,10 +173,10 @@
 - **Escenario Borde:** Dado que intento crear una mesa con un `table_number` duplicado, entonces responde `409 Conflict`.
 - **Escenario Error:** Dado que intento eliminar una mesa con pedidos históricos asociados, entonces responde `409 Conflict`.
 
-#### HU-21 — Auditoría de historial de pedido (`RF-34`)
-**Como** administrador o mesero **quiero** consultar el historial cronológico de estados de un pedido **para** auditar tiempos de preparación y responsables.
-- **Escenario Positivo:** Dado `GET /api/orders/2`, entonces recibo el detalle del pedido junto al arreglo `history` ordenado cronológicamente.
-- **Escenario Borde:** Dado un pedido recién creado, entonces `history` contiene al menos la entrada `null → pending`.
+#### HU-21 — Detalle de pedido y auditoría en Admin (`RF-34`)
+**Como** administrador o mesero **quiero** consultar el detalle completo de un pedido y revisar los últimos eventos de auditoría en `/admin` **para** controlar tiempos de preparación y responsables.
+- **Escenario Positivo:** Dado `GET /api/orders/2`, entonces recibo `{ ok: true, order }` con los ítems y datos de mesa/mesero del pedido.
+- **Escenario Borde:** Dado `GET /api/admin/summary`, entonces `recent_history` entrega los últimos 15 cambios de estado desde `order_status_history`.
 - **Escenario Error:** Dado un `:id` inexistente (`99999`), entonces responde `404 Not Found`.
 
 #### HU-22 — Cambio de tema oscuro / claro M3 (`RF-35`)
@@ -177,7 +191,7 @@
 | HU | RF | Enfoque Gherkin (Positivo / Borde / Error) |
 |---|---|---|
 | **HU-23** | `RF-06` | Reproducción silenciosa de clip MP4 al *hover* en `/menu` / pausa al salir / fallback WebP si no hay video. |
-| **HU-24** | `RF-08` | Validación de filtros combinados (`categoryId` + `search` + `available`) / lista vacía amigable / `400` si `categoryId` inválido. |
+| **HU-24** | `RF-08` | Validación de filtros combinados (`categoryId` + `search` + `availableOnly`) / lista vacía amigable / `400` si `categoryId` inválido. |
 | **HU-25** | `RF-13` | Visibilidad condicional de botones demo según `ALLOW_DEMO_LOGIN` / ocultamiento estricto en producción / fallo controlado si `/config` no responde. |
 | **HU-26** | `RF-18` | Cambio manual de estado de mesa en `/orders` / sincronización SSE / rechazo `400` ante estado desconocido. |
 | **HU-27** | `RF-20` | Cálculo de `tax` con `TAX_RATE` personalizado (ej. `0.19`) / redondeo a 2 decimales / rechazo si el cliente intenta forzar precios. |
@@ -185,10 +199,10 @@
 | **HU-29** | `RF-26` | Entrega de pedido `ready` → `served` por mesero / registro en `order_status_history` / `403` si intenta `kitchen` o `409` si está `pending`. |
 | **HU-30** | `RF-28` | Muestreo de ancho de ventana durante `GSAP Flip` / `scrollWidth <= innerWidth` en desktop y móvil / degradación sin animación en `reduced-motion`. |
 | **HU-31** | `RF-31` | Edición de orden de visualización (`display_order`) en categorías / reordenamiento inmediato en `/menu` / `409` si el nombre o slug ya existe. |
-| **HU-32** | `RF-32` | Conmutación rápida de disponibilidad (`PATCH /api/menu/items/:id/availability`) / evento SSE `menu.updated` / `404` si el platillo no existe. |
+| **HU-32** | `RF-32` | Conmutación rápida de disponibilidad (`PATCH /api/menu/:id/availability`) / evento SSE `menu.updated` / `404` si el platillo no existe. |
 | **HU-33** | `RF-33` | Creación y eliminación de mesa sin historial / validación de capacidad `1..20` / `409` si tiene pedidos asociados. |
 | **HU-34** | `RF-35` | Aplicación de tokens M3 en modo claro en `/admin`, `/orders` y `/kitchen` / contraste >= 4.5:1 / sin parpadeo al cargar. |
-| **HU-35** | `RF-36` | Liberación automática de mesa a `available` al servir el último pedido activo / conservación como `occupied` si hay otra comanda / atomicidad en transacción. |
+| **HU-35** | `RF-36` | Liberación automática de mesa a `available` al cancelar el último pedido activo / conservación como `occupied` si hay otra comanda / atomicidad en transacción. |
 | **HU-36** | `RF-12` | Encabezados estándar `RateLimit-Limit`, `RateLimit-Remaining` y `RateLimit-Reset` en respuestas API / bloqueo `429` temporal / recuperación automática al expirar ventana. |
 
 ---
@@ -205,7 +219,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Actor(es):** Visitante.
 - **Precondiciones:** Aplicación cargada en `/` con acceso a `/frames/<capitulo>/frame_XXXX.webp`.
 - **Flujo Principal:** 1. El visitante accede a `/`. 2. El sistema precarga el primer lote de fotogramas y dibuja en `<canvas>`. 3. El visitante hace *scroll* o pulsa una pestaña (`01/06`..`06/06`). 4. `GSAP ScrollTrigger` interpola el índice de fotograma y alterna `.is-right` en la etapa.
-- **Flujos Alternativos:** El visitante pulsa "Explorar la Carta" para navegar directamente a `/menu`.
+- **Flujos Alternativos:** El visitante pulsa "Explorar Carta" para navegar directamente a `/menu`.
 - **Flujos de Excepción:** Si un fotograma tarda o falla al cargar, el visor mantiene el último fotograma válido en caché sin detener el *scroll*.
 - **Postcondiciones:** El capítulo activo coincide con el indicador `0X / 06` y el `<canvas>` muestra el cuadro correspondiente.
 - **Reglas de Negocio:** RN-01: Existen exactamente 6 capítulos (Entradas, Pizzas, Pastas, Burgers, Postres, Bebidas) sumando 753 fotogramas.
@@ -315,10 +329,10 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Nombre:** Gestionar Bloqueo Temporal por Rate Limit (Cooldown 429)
 - **Objetivo:** Proteger el endpoint de autenticación ante intentos excesivos e informar el tiempo de espera.
 - **Actor(es):** Usuario / Atacante potencial.
-- **Precondiciones:** Middleware `express-rate-limit` activo en `/api/auth/login`.
+- **Precondiciones:** Middleware propio `rateLimit.js` activo en `/api/auth/login` (10 fallos/15m IP + bloqueo correo tras 5 fallos).
 - **Flujo Principal:** 1. Se excede el umbral de peticiones en la ventana configurada. 2. El servidor responde `429` con cabecera `Retry-After`. 3. `/login` lee el tiempo restante, deshabilita el botón y muestra cuenta regresiva.
 - **Flujos Alternativos:** El usuario espera a que el contador llegue a cero y reintenta.
-- **Flujos de Excepción:** Si `Retry-After` no está presente, la UI aplica un respaldo de 60 segundos.
+- **Flujos de Excepción:** Si `Retry-After` no está presente, la UI aplica un respaldo de 30 segundos.
 - **Postcondiciones:** El sistema protege la CPU de `bcryptjs` frente a fuerza bruta.
 - **Reglas de Negocio:** RN-09: Las cabeceras estándar `RateLimit-*` deben ser visibles al cliente.
 - **Requisitos Relacionados:** `RF-12`, `RNF-07`.
@@ -330,7 +344,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Establecer conexión en tiempo real sin exponer el JWT en query params.
 - **Actor(es):** Mesero, Cocina, Administrador.
 - **Precondiciones:** Sesión autenticada con Bearer JWT válido.
-- **Flujo Principal:** 1. El cliente llama `POST /api/auth/sse-ticket`. 2. El servidor genera un UUID en memoria con TTL de 30 s asociado al usuario. 3. El cliente abre `EventSource('/api/events?ticket=<uuid>')`. 4. El servidor consume (invalida) el ticket y registra al cliente SSE.
+- **Flujo Principal:** 1. El cliente llama `POST /api/auth/sse-ticket`. 2. El servidor genera un token hex de 48 caracteres en memoria con TTL de 60 s asociado al usuario. 3. El cliente abre `EventSource('/api/events?ticket=<hex>')`. 4. El servidor consume (invalida) el ticket y registra al cliente SSE.
 - **Flujos Alternativos:** Reconexión automática solicitando un nuevo ticket tras corte de red.
 - **Flujos de Excepción:** Ticket inexistente, expirado o reutilizado retorna `401 Unauthorized`.
 - **Postcondiciones:** Cliente suscrito recibiendo `connected` y eventos de dominio.
@@ -344,7 +358,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Validar el token almacenado al recargar la aplicación y obtener los datos actualizados del usuario.
 - **Actor(es):** Mesero, Cocina, Administrador.
 - **Precondiciones:** Token Bearer presente en el cliente.
-- **Flujo Principal:** 1. El frontend invoca `GET /api/auth/me` con `Authorization: Bearer <token>`. 2. `requireAuth` verifica firma y vigencia. 3. El servicio consulta `users` y devuelve `{ id, name, email, role }`.
+- **Flujo Principal:** 1. El frontend invoca `GET /api/auth/me` con `Authorization: Bearer <token>`. 2. `requireAuth` verifica firma y vigencia. 3. El servicio consulta `users` y devuelve `{ ok: true, user: { id, name, email, role, is_active, created_at } }`.
 - **Flujos Alternativos:** Si el usuario recarga `/menu` con sesión activa, la barra superior mantiene su nombre y rol.
 - **Flujos de Excepción:** Token expirado o inválido responde `401 Unauthorized` y cierra sesión en el cliente.
 - **Postcondiciones:** Contexto de autenticación sincronizado con el servidor.
@@ -360,7 +374,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Precondiciones:** Usuario autenticado.
 - **Flujo Principal:** 1. El usuario intenta acceder a una ruta o endpoint. 2. `ProtectedRoute` (frontend) o `requireRole(...)` (backend) evalúa `req.user.role`. 3. Si está autorizado, concede acceso; si no, deniega.
 - **Flujos Alternativos:** El rol `admin` tiene acceso transversal a `/orders`, `/kitchen` y `/admin`.
-- **Flujos de Excepción:** Rol no autorizado recibe `403 Forbidden` en API o redirección automática en UI.
+- **Flujos de Excepción:** Rol no autorizado recibe `403 Forbidden` en API o visualiza la tarjeta *"Acceso restringido"* en UI.
 - **Postcondiciones:** Ninguna acción privilegiada se ejecuta sin permiso.
 - **Reglas de Negocio:** RN-12: La validación definitiva siempre reside en el backend.
 - **Requisitos Relacionados:** `RF-16`, `RNF-06`.
@@ -373,7 +387,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Actor(es):** Mesero, Administrador.
 - **Precondiciones:** Usuario autenticado en `/orders`.
 - **Flujo Principal:** 1. El sistema consulta `GET /api/tables`. 2. Agrupa por *Salón Principal*, *Terraza* y *Barra*. 3. Muestra capacidad, número y color según `status`.
-- **Flujos Alternativos:** Actualización automática al recibir `table.status_changed` vía SSE.
+- **Flujos Alternativos:** Actualización automática al recibir `table.updated` vía SSE.
 - **Flujos de Excepción:** Error de red muestra notificación *toast* sin perder la vista.
 - **Postcondiciones:** El mesero conoce disponibilidad exacta de sala.
 - **Reglas de Negocio:** RN-13: Zonas válidas: `Salón Principal`, `Terraza`, `Barra`.
@@ -386,7 +400,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Permitir al personal marcar una mesa como `available`, `occupied`, `reserved` o `cleaning`.
 - **Actor(es):** Mesero, Administrador.
 - **Precondiciones:** Mesa existente en `restaurant_tables`.
-- **Flujo Principal:** 1. El mesero selecciona el nuevo estado en la tarjeta de mesa. 2. Envía `PATCH /api/tables/:id/status`. 3. El servidor actualiza MySQL y emite `table.status_changed` por SSE.
+- **Flujo Principal:** 1. El mesero selecciona el nuevo estado en la tarjeta de mesa. 2. Envía `PATCH /api/tables/:id/status`. 3. El servidor actualiza MySQL y emite `table.updated` por SSE.
 - **Flujos Alternativos:** Liberación automática al cerrar último pedido (`CU-35`).
 - **Flujos de Excepción:** Estado fuera del enum o ID inexistente retorna `400` o `404`.
 - **Postcondiciones:** Estado persistido y sincronizado en todas las sesiones.
@@ -400,25 +414,25 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Registrar una comanda en cocina de forma atómica, sin duplicados y con cálculo seguro de totales.
 - **Actor(es):** Mesero, Administrador.
 - **Precondiciones:** Mesa seleccionada y al menos 1 platillo disponible en el carrito.
-- **Flujo Principal:** 1. El mesero agrega platillos, cantidades y notas en `/orders` y pulsa *Enviar comanda a Cocina*. 2. El cliente genera un UUID v4 en `Idempotency-Key` y llama `POST /api/orders`. 3. El servidor inicia transacción MySQL, verifica `idempotency_key`, lee precios reales desde `menu_items`, calcula `subtotal`, `tax` (`TAX_RATE`) y `total`. 4. Inserta `orders`, `order_items`, `order_status_history` y marca la mesa `occupied`. 5. Hace `COMMIT` y emite `order.created` y `table.status_changed`.
-- **Flujos Alternativos:** Si el mismo `Idempotency-Key` se recibe de nuevo, retorna `200`/`201` con el pedido ya creado sin duplicar filas.
-- **Flujos de Excepción:** Platillo agotado (`is_available = 0`) o inexistente ejecuta `ROLLBACK` y responde `409 Conflict` / `404`.
+- **Flujo Principal:** 1. El mesero agrega platillos, cantidades y notas en `/orders` y pulsa *Enviar comanda a Cocina*. 2. El cliente genera un UUID v4 en `Idempotency-Key` y llama `POST /api/orders`. 3. El servidor inicia transacción MySQL, verifica `idempotency_key`, lee precios reales desde `menu_items`, calcula `subtotal`, `tax` (`TAX_RATE`) y `total`. 4. Inserta `orders`, `order_items`, `order_status_history` y marca la mesa `occupied`. 5. Hace `COMMIT` y emite `order.created` y `table.updated`.
+- **Flujos Alternativos:** Si el mismo `Idempotency-Key` se recibe de nuevo, retorna `201 Created` con el pedido ya creado sin duplicar filas.
+- **Flujos de Excepción:** Platillo agotado (`is_available = 0`) o inexistente ejecuta `ROLLBACK` y responde `400 Bad Request` (`404` si la mesa no existe y `409` si la mesa está en `cleaning` o alcanza el tope de 10 órdenes activas).
 - **Postcondiciones:** Pedido visible inmediatamente en `/kitchen` y `/orders`.
 - **Reglas de Negocio:** RN-15: Los precios siempre se toman de la base de datos, nunca del cliente.
 - **Requisitos Relacionados:** `RF-19`, `RF-20`, `RF-21`, `RF-22`, `RNF-08`.
 - **Observaciones:** Columna `orders.idempotency_key` con índice único.
 
-### CU-16 — Listar Pedidos con Paginación y Filtros
+### CU-16 — Listar Pedidos con Filtros y Vista Expandible
 - **Código:** `CU-16`
-- **Nombre:** Listar Pedidos con Paginación y Filtros
-- **Objetivo:** Consultar comandas filtradas por estado o mesa con paginación eficiente.
+- **Nombre:** Listar Pedidos con Filtros y Vista Expandible
+- **Objetivo:** Consultar comandas filtradas por estado o mesa sin saturar el DOM.
 - **Actor(es):** Mesero, Cocina, Administrador.
 - **Precondiciones:** Usuario autenticado.
-- **Flujo Principal:** 1. El cliente solicita `GET /api/orders?page=1&limit=10`. 2. El servidor retorna `{ items, total, page, limit, totalPages }`. 3. El usuario navega entre páginas o filtra por estado.
+- **Flujo Principal:** 1. El cliente solicita `GET /api/orders?limit=50`. 2. El servidor retorna `{ ok: true, orders }`. 3. El usuario filtra por estado/mesa o alterna *Ver todos / Mostrar menos*.
 - **Flujos Alternativos:** Filtrado por `?tableId=` o `?status=`.
-- **Flujos de Excepción:** Parámetros fuera de rango retornan `400 Bad Request`.
-- **Postcondiciones:** Lista paginada renderizada sin sobrecargar el DOM.
-- **Reglas de Negocio:** RN-16: Límite máximo por página acotado en servidor (`limit <= 100`).
+- **Flujos de Excepción:** Parámetros fuera de rango o no permitidos (`?page=`) retornan `400 Bad Request`.
+- **Postcondiciones:** Lista filtrada renderizada sin sobrecargar el DOM.
+- **Reglas de Negocio:** RN-16: Límite máximo acotado en servidor (`1 <= limit <= 200`, por defecto `50`).
 - **Requisitos Relacionados:** `RF-23`, `RNF-01`.
 - **Observaciones:** Mejora escalabilidad ante cientos de pedidos diarios.
 
@@ -427,12 +441,12 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Nombre:** Cancelar Pedido con ConfirmDialog
 - **Objetivo:** Prevenir cancelaciones accidentales mediante diálogo de confirmación explícito.
 - **Actor(es):** Mesero, Administrador.
-- **Precondiciones:** Pedido en estado `pending` o `preparing`.
+- **Precondiciones:** Pedido en estado `pending`, `preparing` o `ready`.
 - **Flujo Principal:** 1. El mesero pulsa *Cancelar* en un pedido activo. 2. Se abre `ConfirmDialog` accesible. 3. Al confirmar, se envía `PATCH /api/orders/:id/status` con `status: 'cancelled'`. 4. El servidor actualiza historial y libera mesa si no hay más órdenes activas.
 - **Flujos Alternativos:** Pulsar *Volver* o `Escape` aborta la cancelación sin llamadas a la API.
-- **Flujos de Excepción:** Intentar cancelar un pedido `ready` o `served` retorna `409 Conflict`.
+- **Flujos de Excepción:** Intentar cancelar un pedido `served` o ya `cancelled` retorna `409 Conflict`.
 - **Postcondiciones:** Pedido en estado `cancelled` y evento SSE emitido.
-- **Reglas de Negocio:** RN-17: Solo pedidos `pending` o `preparing` pueden cancelarse.
+- **Reglas de Negocio:** RN-17: Pedidos `pending`, `preparing` o `ready` pueden cancelarse con confirmación explícita.
 - **Requisitos Relacionados:** `RF-24`, `RF-36`, `RNF-04`.
 - **Observaciones:** Validado en limpieza de datos E2E.
 
@@ -442,7 +456,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Presentar los pedidos activos agrupados en columnas operativas en `/kitchen`.
 - **Actor(es):** Cocina, Administrador.
 - **Precondiciones:** Usuario con rol `kitchen` o `admin`.
-- **Flujo Principal:** 1. El cliente invoca `GET /api/orders/kitchen/queue`. 2. Agrupa resultados en `Pendientes`, `En Preparación` y `Listos`. 3. Muestra tiempo transcurrido, mesa, notas e ítems.
+- **Flujo Principal:** 1. El cliente invoca `GET /api/orders/kitchen/queue`. 2. Agrupa resultados en `Pendientes`, `En Preparación` y `Listos en pase`. 3. Muestra tiempo transcurrido, mesa, notas e ítems.
 - **Flujos Alternativos:** Actualización en vivo por SSE ante cualquier evento de orden.
 - **Flujos de Excepción:** Rol `waiter` no tiene acceso operativo al tablero de cocina.
 - **Postcondiciones:** Cocina visualiza toda la carga de trabajo vigente.
@@ -456,8 +470,8 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Transicionar un pedido entre columnas KDS con retroalimentación visual fluida.
 - **Actor(es):** Cocina, Mesero, Administrador.
 - **Precondiciones:** Pedido en la cola activa.
-- **Flujo Principal:** 1. Cocina pulsa *Iniciar preparación* (`pending` → `preparing`) o *Marcar listo* (`preparing` → `ready`). 2. El frontend captura estado Flip, envía `PATCH /api/orders/:id/status` y anima la tarjeta hacia su nueva columna. 3. Se registra en `order_status_history` y se emite SSE.
-- **Flujos Alternativos:** Mesero o Admin pulsa *Marcar servido* (`ready` → `served`).
+- **Flujo Principal:** 1. Cocina pulsa *Iniciar preparación* (`pending` → `preparing`) o *Marcar todo listo* (`preparing` → `ready`). 2. El frontend captura estado Flip, envía `PATCH /api/orders/:id/status` y anima la tarjeta hacia su nueva columna. 3. Se registra en `order_status_history` y se emite SSE.
+- **Flujos Alternativos:** Mesero o Admin pulsa *Entregar (Servido)* (`ready` → `served`).
 - **Flujos de Excepción:** Transición inválida (ej. `pending` → `ready`) retorna `409 Conflict`.
 - **Postcondiciones:** Estado actualizado en MySQL y en todas las pantallas.
 - **Reglas de Negocio:** RN-19: La máquina de estados es estricta y auditada.
@@ -470,9 +484,9 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Permitir el seguimiento plato a plato dentro de una misma comanda.
 - **Actor(es):** Cocina, Administrador.
 - **Precondiciones:** Ítem perteneciente al pedido indicado.
-- **Flujo Principal:** 1. El cocinero pulsa sobre el estado del ítem (`queued` → `cooking` → `ready`). 2. Envía `PATCH /api/orders/:id/items/:itemId/status`. 3. El servidor actualiza `order_items` y emite `order.item_status_changed`.
-- **Flujos Alternativos:** Revertir o avanzar según necesidad en estación.
-- **Flujos de Excepción:** Ítem no perteneciente al `:id` retorna `404 Not Found`.
+- **Flujo Principal:** 1. El cocinero pulsa sobre el estado del ítem (`queued` → `cooking` → `ready`). 2. Envía `PATCH /api/orders/:id/items/:itemId/status`. 3. El servidor actualiza `order_items` y emite `order.updated`.
+- **Flujos Alternativos:** Marcar `queued` → `ready` directamente cuando un plato de cocción rápida ya está terminado.
+- **Flujos de Excepción:** Ítem no perteneciente al `:id` retorna `404 Not Found`; intentar revertir estado retorna `409 Conflict`.
 - **Postcondiciones:** Estado granular sincronizado vía SSE.
 - **Reglas de Negocio:** RN-20: Estados de ítem válidos: `queued`, `cooking`, `ready`.
 - **Requisitos Relacionados:** `RF-27`.
@@ -481,10 +495,10 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 ### CU-21 — Filtrar Comandas y Gestionar Alertas Sonoras KDS
 - **Código:** `CU-21`
 - **Nombre:** Filtrar Comandas y Gestionar Alertas Sonoras KDS
-- **Objetivo:** Facilitar el enfoque por estado y notificar auditivamente nuevas comandas.
+- **Objetivo:** Facilitar el enfoque por zona o retraso y notificar auditivamente nuevas comandas.
 - **Actor(es):** Cocina, Administrador.
 - **Precondiciones:** Pantalla `/kitchen` abierta.
-- **Flujo Principal:** 1. El cocinero activa el botón de sonido. 2. Al recibir `order.created` por SSE, Web Audio API sintetiza un timbre breve. 3. Puede filtrar la vista por estado específico.
+- **Flujo Principal:** 1. El cocinero activa el botón de sonido. 2. Al recibir `order.created` por SSE, Web Audio API sintetiza un timbre breve. 3. Puede filtrar la vista por zona o activar *Solo retrasadas*.
 - **Flujos Alternativos:** Silenciar alertas en momentos de baja carga o pruebas.
 - **Flujos de Excepción:** Si el contexto de audio requiere gesto previo del usuario, se reanuda al primer clic.
 - **Postcondiciones:** Alerta sonora operativa sin dependencias de archivos `.mp3` externos.
@@ -498,7 +512,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Proveer métricas ejecutivas del desempeño diario del restaurante.
 - **Actor(es):** Administrador.
 - **Precondiciones:** Sesión con rol `admin`.
-- **Flujo Principal:** 1. El administrador ingresa a `/admin`. 2. El cliente solicita `GET /api/admin/summary`. 3. El servidor agrega ventas servidas hoy, órdenes activas, promedio de minutos de servicio y top 5 platillos.
+- **Flujo Principal:** 1. El administrador ingresa a `/admin`. 2. El cliente solicita `GET /api/admin/summary`. 3. El servidor agrega ventas servidas hoy (`revenue_today`), órdenes activas, promedio de minutos en cocina (`avg_prep_minutes`) y top 5 platillos.
 - **Flujos Alternativos:** Actualización al recibir eventos SSE.
 - **Flujos de Excepción:** Rol distinto a `admin` recibe `403 Forbidden`.
 - **Postcondiciones:** Dashboard renderizado con cifras reales de MySQL.
@@ -526,8 +540,8 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Mantener el catálogo de platillos con validación exacta de precios decimales.
 - **Actor(es):** Administrador.
 - **Precondiciones:** Sesión `admin` y categoría existente.
-- **Flujo Principal:** 1. El admin diligencia nombre, categoría, descripción, precio (ej. `19.99`) y tiempo. 2. Envía `POST /api/menu/items` o `PUT /api/menu/items/:id`. 3. El servidor persiste `DECIMAL(10,2)` y emite `menu.updated`.
-- **Flujos Alternativos:** Eliminación de platillos de prueba o fuera de carta (`DELETE /api/menu/items/:id`).
+- **Flujo Principal:** 1. El admin diligencia nombre, categoría, descripción, precio (ej. `19.99`) y tiempo. 2. Envía `POST /api/menu` o `PUT /api/menu/:id`. 3. El servidor persiste `DECIMAL(10,2)` y emite `menu.updated`.
+- **Flujos Alternativos:** Eliminación de platillos de prueba o fuera de carta (`DELETE /api/menu/:id`).
 - **Flujos de Excepción:** Precio `<= 0` retorna `400 Bad Request`; platillo ya incluido en pedidos históricos impide borrado físico (`409`).
 - **Postcondiciones:** Catálogo actualizado sin pérdida de precisión decimal.
 - **Reglas de Negocio:** RN-24: `price > 0` y `prep_time_minutes BETWEEN 1 AND 180`.
@@ -538,9 +552,9 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Código:** `CU-25`
 - **Nombre:** Conmutar Disponibilidad Rápida de Platillo
 - **Objetivo:** Marcar un platillo como agotado o disponible en un clic durante el servicio.
-- **Actor(es):** Administrador.
+- **Actor(es):** Administrador, Cocina.
 - **Precondiciones:** Platillo existente en `menu_items`.
-- **Flujo Principal:** 1. El admin pulsa el interruptor de disponibilidad. 2. Envía `PATCH /api/menu/items/:id/availability`. 3. Emite `menu.updated` por SSE.
+- **Flujo Principal:** 1. El operador pulsa el interruptor de disponibilidad en `/menu`. 2. Envía `PATCH /api/menu/:id/availability`. 3. Emite `menu.updated` por SSE.
 - **Flujos Alternativos:** Reactivación inmediata al reponer inventario en cocina.
 - **Flujos de Excepción:** ID inexistente retorna `404 Not Found`.
 - **Postcondiciones:** Meseros y comensales ven el estado actualizado al instante.
@@ -554,7 +568,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Objetivo:** Gestionar la distribución física y capacidad de mesas desde `/admin`.
 - **Actor(es):** Administrador.
 - **Precondiciones:** Sesión `admin` en pestaña *Mesas*.
-- **Flujo Principal:** 1. El admin crea (`POST /api/tables`), edita (`PUT /api/tables/:id`) o elimina (`DELETE /api/tables/:id`) una mesa. 2. El servidor valida capacidad (`1..20`) y zona, actualiza MySQL y emite `table.status_changed`.
+- **Flujo Principal:** 1. El admin crea (`POST /api/tables`), edita (`PUT /api/tables/:id`) o elimina (`DELETE /api/tables/:id`) una mesa. 2. El servidor valida capacidad (`1..20`) y zona, actualiza MySQL y emite `table.updated`.
 - **Flujos Alternativos:** Cambiar zona entre `Salón Principal`, `Terraza` y `Barra`.
 - **Flujos de Excepción:** Número de mesa duplicado o mesa con órdenes históricas retorna `409 Conflict`.
 - **Postcondiciones:** Mapa de mesas en `/orders` actualizado en tiempo real.
@@ -565,11 +579,11 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 ### CU-27 — Consultar Detalle e Historial de Auditoría de Pedido
 - **Código:** `CU-27`
 - **Nombre:** Consultar Detalle e Historial de Auditoría de Pedido
-- **Objetivo:** Inspeccionar ítems y trazabilidad completa de cambios de estado de una comanda.
+- **Objetivo:** Inspeccionar ítems de una comanda y consultar el historial reciente de auditoría en `/admin`.
 - **Actor(es):** Mesero, Cocina, Administrador.
 - **Precondiciones:** Pedido existente.
-- **Flujo Principal:** 1. El cliente llama `GET /api/orders/:id`. 2. El servidor consulta `orders`, `order_items` y `order_status_history` con nombres de usuarios. 3. Retorna el objeto consolidado.
-- **Flujos Alternativos:** Consulta desde Postman o vista administrativa.
+- **Flujo Principal:** 1. El cliente llama `GET /api/orders/:id`. 2. El servidor consulta `orders` y `order_items` con nombres de mesa/mesero. 3. Retorna `{ ok: true, order }`.
+- **Flujos Alternativos:** El administrador consulta `recent_history` (últimos 15 cambios de `order_status_history`) desde `GET /api/admin/summary`.
 - **Flujos de Excepción:** ID inválido (`400`) o no encontrado (`404`).
 - **Postcondiciones:** Auditoría completa disponible para soporte o control interno.
 - **Reglas de Negocio:** RN-27: El historial es de solo lectura desde la API.
@@ -595,8 +609,8 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Nombre:** Liberar Mesa Automáticamente al Cerrar Último Pedido
 - **Objetivo:** Evitar que una mesa quede `occupied` cuando ya no tiene comandas activas.
 - **Actor(es):** Sistema (disparado por Mesero o Administrador).
-- **Precondiciones:** Pedido transiciona a `served` o `cancelled`.
-- **Flujo Principal:** 1. Dentro de la transacción de cambio de estado, el servidor cuenta pedidos activos restantes (`pending`, `preparing`, `ready`) para `table_id`. 2. Si el conteo es `0`, actualiza `restaurant_tables.status = 'available'`. 3. Emite `table.status_changed` por SSE.
+- **Precondiciones:** Pedido transiciona a `cancelled`.
+- **Flujo Principal:** 1. Dentro de la transacción de cancelación, el servidor bloquea la mesa (`FOR UPDATE`) y cuenta pedidos activos restantes (`pending`, `preparing`, `ready`) para `table_id`. 2. Si el conteo es `0`, actualiza `restaurant_tables.status = 'available'`. 3. Emite `table.updated` por SSE.
 - **Flujos Alternativos:** Si quedan otros pedidos activos en la misma mesa, se mantiene `occupied`.
 - **Flujos de Excepción:** Fallo en BD revierte tanto el cambio del pedido como el de la mesa (`ROLLBACK`).
 - **Postcondiciones:** Sincronía exacta entre estado de órdenes y disponibilidad física.
@@ -612,7 +626,7 @@ Todos los casos de uso siguen rigurosamente la plantilla oficial SENA de **12 ca
 - **Precondiciones:** Servidor Express iniciado.
 - **Flujo Principal:** 1. Se solicita `GET /api/health`. 2. El servidor ejecuta `SELECT 1` sobre el pool MySQL. 3. Responde `200 OK` con `{ ok: true, db: 'connected', ts }`.
 - **Flujos Alternativos:** Usado por `HEALTHCHECK` en `Dockerfile`.
-- **Flujos de Excepción:** Si MySQL no responde, el manejador global retorna `500 Internal Server Error`.
+- **Flujos de Excepción:** Si MySQL no responde, el manejador responde `503 Service Unavailable` con `{ ok: false, db: 'disconnected', ts }`.
 - **Postcondiciones:** Estado de salud verificado.
 - **Reglas de Negocio:** RN-30: No requiere autenticación para permitir sondeos de infraestructura.
 - **Requisitos Relacionados:** `RNF-09`, `RNF-12`.

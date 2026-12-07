@@ -1,304 +1,508 @@
 {
   "info": {
-    "_postman_id": "b7a8c9d0-2026-1207-adso-340779900001",
-    "name": "Brava & Brasa — API REST & SSE v2.0 (27 Endpoints)",
-    "description": "Colección oficial de los 27 endpoints (26 REST + 1 SSE) de Brava & Brasa v2.0. Autor: Carlos Stiven Gutiérrez Ramírez (@TheCarlosS5) — Ficha 3407799.",
+    "name": "Brava & Brasa — API REST v2.0 (27 Endpoints)",
+    "_postman_id": "a7f2b810-4c9e-4e8a-9b10-202612060001",
+    "description": "Colección oficial Postman v2.1 para el Sistema de Pedidos Brava & Brasa. Incluye los 27 endpoints (26 REST + 1 SSE), payloads snake_case reales, aserciones sobre claves de dominio planas e Idempotency-Key.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:4000/api" },
-    { "key": "token", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "waiterToken", "value": "" },
+    { "key": "kitchenToken", "value": "" },
     { "key": "sseTicket", "value": "" },
-    { "key": "idempotencyKey", "value": "" },
     { "key": "categoryId", "value": "1" },
     { "key": "menuItemId", "value": "1" },
-    { "key": "tableId", "value": "3" },
+    { "key": "tableId", "value": "1" },
     { "key": "orderId", "value": "1" },
-    { "key": "orderItemId", "value": "1" }
-  ],
-  "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "type": "text/javascript",
-        "exec": [
-          "const uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {",
-          "  const r = Math.random() * 16 | 0;",
-          "  const v = c === 'x' ? r : (r & 0x3 | 0x8);",
-          "  return v.toString(16);",
-          "});",
-          "pm.collectionVariables.set('idempotencyKey', uuid);"
-        ]
-      }
-    }
+    { "key": "orderItemId", "value": "1" },
+    { "key": "idempotencyKey", "value": "" }
   ],
   "item": [
     {
-      "name": "1. Infraestructura y Tiempo Real (2)",
+      "name": "01. Sistema (2)",
       "item": [
         {
-          "name": "01. Healthcheck MySQL",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK y DB conectada', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.ok).to.eql(true); pm.expect(j.db).to.eql('connected'); });"] } }],
-          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+          "name": "Health Check (GET /api/health)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('DB connected', () => { pm.expect(j.ok).to.be.true; pm.expect(j.db).to.eql('connected'); });"
+            ] }
+          }]
         },
         {
-          "name": "02. Canal SSE en Tiempo Real",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('SSE conectado o 401 sin ticket', () => { pm.expect([200, 401]).to.include(pm.response.code); });"] } }],
-          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/events?ticket={{sseTicket}}", "host": ["{{baseUrl}}"], "path": ["events"], "query": [{ "key": "ticket", "value": "{{sseTicket}}" }] } }
+          "name": "Auth Config (GET /api/auth/config)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/config"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.test('taxRate number', () => pm.expect(j.taxRate).to.be.a('number'));"
+            ] }
+          }]
         }
       ]
     },
     {
-      "name": "2. Autenticación y Configuración (4)",
+      "name": "02. Autenticación y Tiempo Real SSE (4)",
       "item": [
         {
-          "name": "03. Configuración Pública (demoLogin & taxRate)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK con taxRate', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.taxRate).to.be.a('number'); });"] } }],
-          "request": { "method": "GET", "url": "{{baseUrl}}/auth/config" }
-        },
-        {
-          "name": "04. Login Staff (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Login 200 y guarda token', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.ok).to.eql(true); pm.collectionVariables.set('token', j.data.token); });"] } }],
+          "name": "Login Admin (POST /api/auth/login)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@restaurante.local\",\n  \"password\": \"123456\"\n}" },
             "url": "{{baseUrl}}/auth/login"
-          }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.expect(j.ok).to.be.true;",
+              "pm.collectionVariables.set('adminToken', j.token);"
+            ] }
+          }]
         },
         {
-          "name": "05. Perfil Propio (/auth/me)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK con perfil', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.email).to.be.a('string'); });"] } }],
+          "name": "Login Waiter (Mesero)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"mesero@restaurante.local\",\n  \"password\": \"123456\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('waiterToken', pm.response.json().token);"
+            ] }
+          }]
+        },
+        {
+          "name": "Login Kitchen (Cocina)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"cocina@restaurante.local\",\n  \"password\": \"123456\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('kitchenToken', pm.response.json().token);"
+            ] }
+          }]
+        },
+        {
+          "name": "Perfil Actual (GET /api/auth/me)",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
             "url": "{{baseUrl}}/auth/me"
-          }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().user.email).to.eql('admin@restaurante.local');"
+            ] }
+          }]
         },
         {
-          "name": "06. Emitir Ticket SSE Efímero",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK y guarda sseTicket', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.collectionVariables.set('sseTicket', j.data.ticket); });"] } }],
+          "name": "Emitir Ticket SSE (POST /api/auth/sse-ticket)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
             "url": "{{baseUrl}}/auth/sse-ticket"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.expect(j.expiresIn).to.eql(60);",
+              "pm.collectionVariables.set('sseTicket', j.ticket);"
+            ] }
+          }]
+        },
+        {
+          "name": "SSE Stream (GET /api/events?ticket=)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/events?ticket={{sseTicket}}"
           }
         }
       ]
     },
     {
-      "name": "3. Menú y Categorías (9)",
+      "name": "03. Categorías y Carta Digital (9)",
       "item": [
         {
-          "name": "07. Listar Categorías",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK 6 categorías', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.length).to.be.at.least(6); });"] } }],
-          "request": { "method": "GET", "url": "{{baseUrl}}/menu/categories" }
+          "name": "Listar Categorías (GET /api/menu/categories)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/menu/categories" },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().categories.length).to.be.at.least(6);"
+            ] }
+          }]
         },
         {
-          "name": "08. Listar Platillos (Filtros)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK catálogo', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.length).to.be.at.least(18); });"] } }],
-          "request": { "method": "GET", "url": "{{baseUrl}}/menu" }
+          "name": "Listar Menú (GET /api/menu)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/menu" },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().items.length).to.be.at.least(18);"
+            ] }
+          }]
         },
         {
-          "name": "09. Crear Categoría (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201 Created', () => { pm.response.to.have.status(201); pm.collectionVariables.set('categoryId', pm.response.json().data.id); });"] } }],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Especiales Temporada\",\n  \"slug\": \"especiales-temporada\",\n  \"description\": \"Edición limitada de estación\",\n  \"displayOrder\": 7\n}" },
-            "url": "{{baseUrl}}/menu/categories"
-          }
-        },
-        {
-          "name": "10. Actualizar Categoría (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "PUT",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Especiales Chef\",\n  \"slug\": \"especiales-chef\",\n  \"description\": \"Actualizada por API\",\n  \"displayOrder\": 7,\n  \"isActive\": true\n}" },
-            "url": "{{baseUrl}}/menu/categories/{{categoryId}}"
-          }
-        },
-        {
-          "name": "11. Eliminar Categoría (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/menu/categories/{{categoryId}}"
-          }
-        },
-        {
-          "name": "12. Crear Platillo (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201 Created y guarda menuItemId', () => { pm.response.to.have.status(201); pm.collectionVariables.set('menuItemId', pm.response.json().data.id); });"] } }],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"categoryId\": 1,\n  \"name\": \"Pizza Postman 19.99\",\n  \"description\": \"Prueba de precio decimal exacto\",\n  \"price\": 19.99,\n  \"prepTimeMinutes\": 14,\n  \"isAvailable\": true,\n  \"isFeatured\": false\n}" },
-            "url": "{{baseUrl}}/menu/items"
-          }
-        },
-        {
-          "name": "13. Actualizar Platillo (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "PUT",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"categoryId\": 1,\n  \"name\": \"Pizza Postman Editada\",\n  \"description\": \"Descripción actualizada\",\n  \"price\": 21.50,\n  \"prepTimeMinutes\": 15,\n  \"isAvailable\": true,\n  \"isFeatured\": false\n}" },
-            "url": "{{baseUrl}}/menu/items/{{menuItemId}}"
-          }
-        },
-        {
-          "name": "14. Alternar Disponibilidad Platillo",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "PATCH",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"isAvailable\": false\n}" },
-            "url": "{{baseUrl}}/menu/items/{{menuItemId}}/availability"
-          }
-        },
-        {
-          "name": "15. Eliminar Platillo (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/menu/items/{{menuItemId}}"
-          }
-        }
-      ]
-    },
-    {
-      "name": "4. Mesas del Restaurante (5)",
-      "item": [
-        {
-          "name": "16. Listar Mesas",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/tables"
-          }
-        },
-        {
-          "name": "17. Crear Mesa (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201 Created y guarda tableId', () => { pm.response.to.have.status(201); pm.collectionVariables.set('tableId', pm.response.json().data.id); });"] } }],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"tableNumber\": \"T-99\",\n  \"capacity\": 4,\n  \"zone\": \"Terraza\"\n}" },
-            "url": "{{baseUrl}}/tables"
-          }
-        },
-        {
-          "name": "18. Editar Mesa (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "PUT",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"tableNumber\": \"T-99\",\n  \"capacity\": 6,\n  \"zone\": \"Salón Principal\"\n}" },
-            "url": "{{baseUrl}}/tables/{{tableId}}"
-          }
-        },
-        {
-          "name": "19. Cambiar Estado de Mesa",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "PATCH",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"status\": \"reserved\"\n}" },
-            "url": "{{baseUrl}}/tables/{{tableId}}/status"
-          }
-        },
-        {
-          "name": "20. Eliminar Mesa (Admin)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/tables/{{tableId}}"
-          }
-        }
-      ]
-    },
-    {
-      "name": "5. Pedidos y Cocina KDS (6)",
-      "item": [
-        {
-          "name": "21. Listar Pedidos Paginados",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK paginado', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": { "raw": "{{baseUrl}}/orders?page=1&limit=10", "host": ["{{baseUrl}}"], "path": ["orders"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "10" }] }
-          }
-        },
-        {
-          "name": "22. Cola Activa Cocina (KDS)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK cola KDS', () => pm.response.to.have.status(200));"] } }],
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/orders/kitchen/queue"
-          }
-        },
-        {
-          "name": "23. Detalle e Historial de Pedido",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK con historial', () => { pm.response.to.have.status(200); const j = pm.response.json(); if (j.data.items && j.data.items[0]) pm.collectionVariables.set('orderItemId', j.data.items[0].id); });"] } }],
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/orders/{{orderId}}"
-          }
-        },
-        {
-          "name": "24. Crear Pedido (ACID + Idempotency-Key)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201 Created y guarda orderId', () => { pm.expect([200, 201]).to.include(pm.response.code); pm.collectionVariables.set('orderId', pm.response.json().data.id); });"] } }],
+          "name": "Crear Categoría (POST /api/menu/categories)",
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Especiales Postman\",\n  \"description\": \"Categoría creada desde Postman\",\n  \"display_order\": 7,\n  \"is_active\": true\n}" },
+            "url": "{{baseUrl}}/menu/categories"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('categoryId', pm.response.json().category.id);"
+            ] }
+          }]
+        },
+        {
+          "name": "Actualizar Categoría (PUT /api/menu/categories/:id)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Especiales Postman Editada\",\n  \"description\": \"Descripción actualizada\",\n  \"display_order\": 8,\n  \"is_active\": true\n}" },
+            "url": "{{baseUrl}}/menu/categories/{{categoryId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [ "pm.test('Status 200', () => pm.response.to.have.status(200));" ] }
+          }]
+        },
+        {
+          "name": "Eliminar Categoría (DELETE /api/menu/categories/:id)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/menu/categories/{{categoryId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [ "pm.test('Status 200', () => pm.response.to.have.status(200));" ] }
+          }]
+        },
+        {
+          "name": "Crear Platillo (POST /api/menu)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"category_id\": 1,\n  \"name\": \"Pizza Postman Pro\",\n  \"description\": \"Masa madre 48h con burrata fresca y albahaca\",\n  \"price\": 19.99,\n  \"prep_time_minutes\": 14,\n  \"is_available\": true,\n  \"is_featured\": false,\n  \"video_key\": \"pizza\",\n  \"image_url\": \"/media/dishes/pizza-margherita.webp\"\n}" },
+            "url": "{{baseUrl}}/menu"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('menuItemId', pm.response.json().item.id);"
+            ] }
+          }]
+        },
+        {
+          "name": "Actualizar Platillo (PUT /api/menu/:id)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"category_id\": 1,\n  \"name\": \"Pizza Postman Editada\",\n  \"description\": \"Masa madre horneada a la leña\",\n  \"price\": 21.5,\n  \"prep_time_minutes\": 15,\n  \"is_available\": true,\n  \"is_featured\": true,\n  \"video_key\": \"pizza\",\n  \"image_url\": \"/media/dishes/pizza-margherita.webp\"\n}" },
+            "url": "{{baseUrl}}/menu/{{menuItemId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [ "pm.test('Status 200', () => pm.response.to.have.status(200));" ] }
+          }]
+        },
+        {
+          "name": "Cambiar Disponibilidad (PATCH /api/menu/:id/availability)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{kitchenToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"is_available\": false\n}" },
+            "url": "{{baseUrl}}/menu/{{menuItemId}}/availability"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(Boolean(pm.response.json().item.is_available)).to.be.false;"
+            ] }
+          }]
+        },
+        {
+          "name": "Eliminar Platillo (DELETE /api/menu/:id)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/menu/{{menuItemId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [ "pm.test('Status 200', () => pm.response.to.have.status(200));" ] }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "04. Mesas (5)",
+      "item": [
+        {
+          "name": "Listar Mesas (GET /api/tables)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{waiterToken}}" }],
+            "url": "{{baseUrl}}/tables"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().tables.length).to.be.at.least(10);"
+            ] }
+          }]
+        },
+        {
+          "name": "Crear Mesa (POST /api/tables)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"table_number\": \"VIP-99\",\n  \"capacity\": 6,\n  \"zone\": \"Terraza\"\n}" },
+            "url": "{{baseUrl}}/tables"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 201', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('tableId', pm.response.json().table.id);"
+            ] }
+          }]
+        },
+        {
+          "name": "Actualizar Mesa (PUT /api/tables/:id)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"table_number\": \"VIP-99\",\n  \"capacity\": 8,\n  \"zone\": \"Salón Principal\",\n  \"status\": \"available\"\n}" },
+            "url": "{{baseUrl}}/tables/{{tableId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [ "pm.test('Status 200', () => pm.response.to.have.status(200));" ] }
+          }]
+        },
+        {
+          "name": "Cambiar Estado Mesa (PATCH /api/tables/:id/status)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{waiterToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"reserved\"\n}" },
+            "url": "{{baseUrl}}/tables/{{tableId}}/status"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [ "pm.test('Status 200', () => pm.response.to.have.status(200));" ] }
+          }]
+        },
+        {
+          "name": "Eliminar Mesa (DELETE /api/tables/:id)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/tables/{{tableId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [ "pm.test('Status 200', () => pm.response.to.have.status(200));" ] }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "05. Pedidos y Cocina KDS (6)",
+      "item": [
+        {
+          "name": "Listar Pedidos (GET /api/orders?limit=10)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{waiterToken}}" }],
+            "url": "{{baseUrl}}/orders?limit=10"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().orders).to.be.an('array');"
+            ] }
+          }]
+        },
+        {
+          "name": "Cola Cocina KDS (GET /api/orders/kitchen/queue)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{kitchenToken}}" }],
+            "url": "{{baseUrl}}/orders/kitchen/queue"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().queue).to.be.an('array');"
+            ] }
+          }]
+        },
+        {
+          "name": "Detalle de Pedido (GET /api/orders/:id)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{waiterToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.expect(pm.response.json().order.items).to.be.an('array');"
+            ] }
+          }]
+        },
+        {
+          "name": "Crear Pedido ACID + Idempotency-Key (POST /api/orders)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "exec": [ "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));" ] }
+            },
+            {
+              "listen": "test",
+              "script": { "exec": [
+                "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json();",
+                "pm.collectionVariables.set('orderId', j.order.id);",
+                "pm.collectionVariables.set('orderItemId', j.order.items[0].id);"
+              ] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{waiterToken}}" },
               { "key": "Content-Type", "value": "application/json" },
               { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"tableId\": 3,\n  \"customerNotes\": \"Pedido Postman v2.0\",\n  \"items\": [\n    { \"menuItemId\": 1, \"quantity\": 1, \"notes\": \"Bien horneada\" },\n    { \"menuItemId\": 13, \"quantity\": 1 }\n  ]\n}" },
+            "body": { "mode": "raw", "raw": "{\n  \"table_id\": 3,\n  \"customer_notes\": \"Sin cebolla en guarnición\",\n  \"items\": [\n    { \"menu_item_id\": 1, \"quantity\": 2, \"notes\": \"Extra albahaca\" }\n  ]\n}" },
             "url": "{{baseUrl}}/orders"
           }
         },
         {
-          "name": "25. Cambiar Estado de Pedido",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "name": "Avanzar Estado de Ítem (PATCH /api/orders/:id/items/:itemId/status)",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"status\": \"preparing\",\n  \"note\": \"Iniciado desde Postman\"\n}" },
-            "url": "{{baseUrl}}/orders/{{orderId}}/status"
-          }
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{kitchenToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"item_status\": \"cooking\"\n}" },
+            "url": "{{baseUrl}}/orders/{{orderId}}/items/{{orderItemId}}/status"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [ "pm.test('Status 200', () => pm.response.to.have.status(200));" ] }
+          }]
         },
         {
-          "name": "26. Cambiar Estado de Ítem de Pedido",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "name": "Actualizar Estado de Pedido (PATCH /api/orders/:id/status)",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"itemStatus\": \"cooking\"\n}" },
-            "url": "{{baseUrl}}/orders/{{orderId}}/items/{{orderItemId}}/status"
-          }
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{kitchenToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ready\",\n  \"note\": \"Listo para pase\"\n}" },
+            "url": "{{baseUrl}}/orders/{{orderId}}/status"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [ "pm.test('Status 200', () => pm.response.to.have.status(200));" ] }
+          }]
         }
       ]
     },
     {
-      "name": "6. Administración (1)",
+      "name": "06. Administración (1)",
       "item": [
         {
-          "name": "27. Resumen Operativo y KPIs (/admin/summary)",
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK con KPIs', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data).to.have.property('todaySales'); });"] } }],
+          "name": "Resumen y KPIs (GET /api/admin/summary)",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
             "url": "{{baseUrl}}/admin/summary"
-          }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "pm.expect(j.kpis).to.have.property('revenue_today');",
+              "pm.expect(j.kpis).to.have.property('avg_prep_minutes');",
+              "pm.expect(j.tables).to.be.an('array');",
+              "pm.expect(j.top_dishes).to.be.an('array');",
+              "pm.expect(j.recent_history).to.be.an('array');"
+            ] }
+          }]
         }
       ]
     }

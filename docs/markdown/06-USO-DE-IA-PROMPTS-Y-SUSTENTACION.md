@@ -30,7 +30,7 @@ Principios aplicados:
 | **PR #5** | `feat/menu-media-quickview` | Carta interactiva con 18 portadas WebP locales, clips MP4 al *hover* y modal accesible *Quick-View*. | Verificación de 18 imágenes únicas y cierre `Escape`. |
 | **PR #6** | `feat/orders-kds-flip` | Toma de pedidos en `/orders` y tablero KDS en `/kitchen` con `GSAP Flip` y cero desbordamiento horizontal. | Muestreo de 16 cuadros Flip + `375×812`. |
 | **PR #7** | `feat/admin-m3-themes` | Panel `/admin` con KPIs, CRUD completo de menú/mesas y conmutador de tema oscuro/claro M3 Expressive. | Prueba CRUD decimal (`19.99`) y captura modo claro. |
-| **PR #8** | `feat/security-hardening-v2` | Endurecimiento v2.0: `helmet`, `express-rate-limit` con *cooldown* en `/login`, `POST /api/auth/sse-ticket`, `Idempotency-Key`, `TAX_RATE`, `PUT /api/tables/:id`, `ConfirmDialog`, audio KDS. | Suite API v2 + `smoke-prod.mjs` con cabeceras. |
+| **PR #8** | `feat/security-hardening-v2` | Endurecimiento v2.0: `helmet`, middleware propio `rateLimit.js` con *cooldown* en `/login`, `POST /api/auth/sse-ticket`, `Idempotency-Key`, `TAX_RATE`, `PUT /api/tables/:id`, `ConfirmDialog`, audio KDS. | Suite API v2 + `smoke-prod.mjs` con cabeceras. |
 | **PR #9** | `docs/sena-v2-complete` | Suite QA portable (`playwright-core`), 7 diagramas Pillow, 9 documentos SENA + SRS Word, Postman 27 endpoints y wireframe 6 vistas. | `generate-diagrams.py`, `build-docs.py`, `qa:e2e`. |
 
 ---

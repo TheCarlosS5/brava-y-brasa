@@ -15,7 +15,7 @@
 ### Métricas Clave de la Versión 2.0
 - **Showcase Cinematográfico:** 6 capítulos gastronómicos, **753 fotogramas WebP locales**, soporte `prefers-reduced-motion` y alternancia visual izquierda/derecha.
 - **Carta Digital:** 6 categorías (*Entradas & Tapas*, *Pizzas Artesanales*, *Pastas Frescas*, *Burgers de Autor*, *Postres & Dulce*, *Bebidas & Coctelería*), **18 platillos** con portadas WebP locales, **18 clips MP4** de previsualización y modal *Quick-View*.
-- **API & Tiempo Real:** **27 endpoints** (26 REST + 1 canal SSE `/api/events`), tickets SSE efímeros (`POST /api/auth/sse-ticket`), `Idempotency-Key`, `TAX_RATE` configurable, `Helmet`, `express-rate-limit` con *cooldown* `429` y RBAC (`admin`, `waiter`, `kitchen`).
+- **API & Tiempo Real:** **27 endpoints** (26 REST + 1 canal SSE `/api/events`), tickets SSE efímeros (`POST /api/auth/sse-ticket`, TTL `60 s`), `Idempotency-Key`, `TAX_RATE` configurable, `Helmet`, middleware de *rate limiting* (`server/src/middlewares/rateLimit.js`) con *cooldown* `429` + bloqueo tras 5 fallos de login y RBAC (`admin`, `waiter`, `kitchen`).
 - **Documentación SENA ADSO:** **36 RF**, **12 RNF**, **36 HU / CU**, **24 Casos de Prueba**, **7 diagramas técnicos**, **9 capturas de pantalla**, **9 documentos Word + 1 SRS consolidado**, colección Postman de **27 endpoints** y prototipo wireframe de **6 vistas**.
 
 ---

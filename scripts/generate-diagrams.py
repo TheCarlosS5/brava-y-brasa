@@ -93,9 +93,9 @@ def gen_01():
     box(d, 580, 140, 440, 700, "Capa Aplicación y Seguridad (server/)", [
         "• Node.js + Express 4 (26 REST + 1 SSE = 27)",
         "• Helmet (nosniff, sin X-Powered-By) + CORS",
-        "• express-rate-limit (General + Login 429)",
-        "• Auth JWT (8h) + bcryptjs (cost 10) + RBAC",
-        "• POST /api/auth/sse-ticket (TTL 30s, 1 uso)",
+        "• rateLimit.js (120/m global, Login 10/15m + lockout 5)",
+        "• Auth JWT HS256 (12h) + bcryptjs (cost 10) + RBAC",
+        "• POST /api/auth/sse-ticket (TTL 60s, hex 48, 1 uso)",
         "• Validación Zod (body, params, query)",
         "• Idempotency-Key + TAX_RATE configurable",
         "• SSE Broker (/api/events, heartbeat 25s)",
@@ -144,16 +144,16 @@ def gen_03():
     box(d, 60, 140, 340, 230, "AuthService", ["+ login(email, password)", "+ getMe(userId)", "+ issueSseTicket(user)", "+ consumeSseTicket(ticket)"], fill=BLUE_SOFT, outline=BLUE, head_fill=BLUE)
     box(d, 440, 140, 360, 230, "MenuService", ["+ listCategories()", "+ listMenuItems(filters)", "+ create/update/deleteCategory()", "+ create/update/deleteItem()", "+ toggleAvailability(id, bool)"], fill=TEAL_SOFT, outline=TEAL, head_fill=TEAL)
     box(d, 840, 140, 340, 230, "TablesService", ["+ listTables()", "+ createTable(data)", "+ updateTable(id, data)", "+ updateTableStatus(id, status)", "+ deleteTable(id)"], fill=PURPLE_SOFT, outline=PURPLE, head_fill=PURPLE)
-    box(d, 1220, 140, 320, 230, "AdminService", ["+ getDailySummary()", "  - todaySales", "  - activeOrders", "  - avgServiceMinutes", "  - topDishes[5]"], fill=ACCENT_SOFT, outline=ACCENT, head_fill=ACCENT)
+    box(d, 1220, 140, 320, 230, "AdminService", ["+ getDailySummary()", "  - revenue_today", "  - active_orders", "  - avg_prep_minutes", "  - top_dishes[5] / history[15]"], fill=ACCENT_SOFT, outline=ACCENT, head_fill=ACCENT)
 
     box(d, 160, 450, 620, 310, "OrdersService (ACID + Idempotency + TAX_RATE)", [
-        "+ listOrders(page, limit, status, tableId)",
+        "+ listOrders(status, tableId, limit)",
         "+ getKitchenQueue()",
-        "+ getOrderById(id) : OrderWithItemsAndHistory",
+        "+ getOrderById(id) : OrderWithItems",
         "+ createOrder(payload, waiterId, idempotencyKey)",
         "+ updateOrderStatus(id, toStatus, user, note)",
         "+ updateOrderItemStatus(orderId, itemId, itemStatus)",
-        "- releaseTableIfNoActiveOrders(conn, tableId)",
+        "- libera mesa si 0 activas al cancelar (cancelled)",
     ], fill=ACCENT_SOFT, outline=ACCENT, head_fill=ACCENT)
 
     box(d, 860, 450, 580, 310, "SseBroker & SecurityMiddlewares", [
@@ -177,7 +177,7 @@ def gen_04():
     box(d, 80, 180, 220, 120, "pending", ["Comanda recién creada", "Mesa -> occupied"], fill=ACCENT_SOFT, outline=ACCENT, head_fill=ACCENT)
     box(d, 430, 180, 230, 120, "preparing", ["Cocina inicia", "preparación en KDS"], fill=BLUE_SOFT, outline=BLUE, head_fill=BLUE)
     box(d, 790, 180, 220, 120, "ready", ["Platos listos en", "pase de cocina"], fill=TEAL_SOFT, outline=TEAL, head_fill=TEAL)
-    box(d, 1140, 180, 240, 120, "served", ["Entregado al cliente", "Libera mesa si 0 activas"], fill="#DCFCE7", outline="#16A34A", head_fill="#16A34A")
+    box(d, 1140, 180, 240, 120, "served", ["Entregado al cliente", "Mesero libera mesa"], fill="#DCFCE7", outline="#16A34A", head_fill="#16A34A")
     box(d, 430, 400, 250, 120, "cancelled", ["ConfirmDialog requerido", "Libera mesa si 0 activas"], fill="#FEE2E2", outline="#DC2626", head_fill="#DC2626")
 
     arrow(d, 300, 240, 430, 240, NAVY, "Cocina")
@@ -185,17 +185,18 @@ def gen_04():
     arrow(d, 1010, 240, 1140, 240, "#16A34A", "Mesero")
     arrow(d, 190, 300, 430, 450, "#DC2626", "Cancelar")
     arrow(d, 555, 300, 555, 400, "#DC2626", "Cancelar")
+    arrow(d, 850, 300, 680, 440, "#DC2626", "Cancelar")
 
     box(d, 80, 610, 680, 200, "Estados de Ítem (order_items.item_status)", [
         "queued (en cola)  --->  cooking (en estación)  --->  ready (listo)",
         "• Endpoint: PATCH /api/orders/:id/items/:itemId/status",
-        "• Evento SSE emitido: order.item_status_changed",
+        "• Evento SSE emitido: order.updated",
     ], fill=WHITE, outline=NAVY, head_fill=NAVY)
 
     box(d, 820, 610, 680, 200, "Estados de Mesa (restaurant_tables.status)", [
         "available  <--->  occupied  <--->  cleaning  /  reserved",
         "• Automático: POST /api/orders -> occupied",
-        "• Automático: último pedido served/cancelled -> available",
+        "• Automático: último pedido cancelled -> available",
     ], fill=WHITE, outline=PURPLE, head_fill=PURPLE)
     img.save(OUT_DIR / "04-maquina-estados-comanda.png")
 
@@ -212,11 +213,11 @@ def gen_05():
     arrow(d, 460, 290, 140, 290, "#DC2626", "2a. Si excede tasa -> 429 Retry-After")
     arrow(d, 460, 350, 780, 350, BLUE, "2b. JWT + Zod válidos")
     arrow(d, 780, 410, 1100, 410, TEAL, "3. START TRANSACTION + check idempotency_key")
-    arrow(d, 1100, 470, 780, 470, ACCENT, "4a. Si clave existe -> ROLLBACK + orden existente")
-    arrow(d, 1100, 540, 780, 540, "#DC2626", "4b. Si plato agotado -> ROLLBACK + 409 Conflict")
+    arrow(d, 1100, 470, 780, 470, ACCENT, "4a. Si clave existe -> retorna existente (201)")
+    arrow(d, 1100, 540, 780, 540, "#DC2626", "4b. Si plato agotado -> ROLLBACK + 400 Bad Request")
     arrow(d, 780, 610, 1100, 610, TEAL, "5. INSERT orders(TAX_RATE), items, history")
     arrow(d, 780, 670, 1100, 670, TEAL, "6. UPDATE restaurant_tables = occupied + COMMIT")
-    arrow(d, 780, 740, 1420, 740, ACCENT, "7. broadcast(order.created, table.status_changed)")
+    arrow(d, 780, 740, 1420, 740, ACCENT, "7. broadcast(order.created, table.updated)")
     arrow(d, 780, 810, 140, 810, "#16A34A", "8. 201 Created (subtotal, tax, total)")
     img.save(OUT_DIR / "05-secuencia-acid-sse.png")
 
@@ -239,7 +240,7 @@ def gen_06():
         "• CU-13 Mapa 10 Mesas",
         "• CU-14 Cambiar Estado Mesa",
         "• CU-15 Crear Pedido Idempotente",
-        "• CU-16 Paginación Pedidos",
+        "• CU-16 Listado y Filtros Pedidos",
         "• CU-17 Cancelar (ConfirmDialog)",
         "• CU-29 Liberar Mesa Autom.",
     ], fill=ACCENT_SOFT, outline=ACCENT, head_fill=ACCENT)
@@ -249,8 +250,8 @@ def gen_06():
         "• CU-18 Cola KDS en Vivo",
         "• CU-19 Avanzar con GSAP Flip",
         "• CU-20 Estado por Ítem",
-        "• CU-21 Filtros y Audio WebAudio",
-        "• CU-27 Historial de Pedido",
+        "• CU-21 Zona/Retraso y WebAudio",
+        "• CU-25 Disponibilidad 1-Clic",
     ], fill=TEAL_SOFT, outline=TEAL, head_fill=TEAL)
 
     box(d, 1210, 140, 330, 690, "Administrador (admin)", [
@@ -268,9 +269,9 @@ def gen_06():
 def gen_07():
     img, d = new_canvas("07. Flujo de Seguridad Multicapa (Helmet, RateLimit, SSE Ticket y RBAC)", "Defensa en profundidad para API REST y EventSource")
     box(d, 60, 180, 270, 250, "1. Helmet + CORS", ["• X-Content-Type-Options:", "  nosniff", "• Sin X-Powered-By", "• Orígenes CORS válidos"], fill=BLUE_SOFT, outline=BLUE, head_fill=BLUE)
-    box(d, 370, 180, 280, 250, "2. Rate Limiter", ["• General: 300 req/15m", "• Login: 20 req/15m", "• HTTP 429 + Retry-After", "• Cooldown en /login"], fill=ACCENT_SOFT, outline=ACCENT, head_fill=ACCENT)
-    box(d, 690, 180, 280, 250, "3. Auth JWT + Zod", ["• bcryptjs (cost 10)", "• JWT firmado (8h)", "• Validación estricta", "  body/params/query -> 400"], fill=TEAL_SOFT, outline=TEAL, head_fill=TEAL)
-    box(d, 1010, 180, 260, 250, "4. Ticket SSE", ["• POST /auth/sse-ticket", "• UUID TTL 30s", "• Consumo único (1 uso)", "• Evita JWT en URL"], fill=PURPLE_SOFT, outline=PURPLE, head_fill=PURPLE)
+    box(d, 370, 180, 280, 250, "2. Rate Limiter", ["• Global: 120 req/1 min", "• Login: 10/15m + lockout 5", "• HTTP 429 + Retry-After", "• Cooldown en /login"], fill=ACCENT_SOFT, outline=ACCENT, head_fill=ACCENT)
+    box(d, 690, 180, 280, 250, "3. Auth JWT + Zod", ["• bcryptjs (cost 10)", "• JWT HS256 (12h)", "• Validación estricta", "  body/params/query -> 400"], fill=TEAL_SOFT, outline=TEAL, head_fill=TEAL)
+    box(d, 1010, 180, 260, 250, "4. Ticket SSE", ["• POST /auth/sse-ticket", "• Hex 48 chars, TTL 60s", "• Consumo único (1 uso)", "• Evita JWT en URL"], fill=PURPLE_SOFT, outline=PURPLE, head_fill=PURPLE)
     box(d, 1310, 180, 230, 250, "5. RBAC + ACID", ["• requireRole(...)", "• 403 Forbidden", "• Idempotency-Key", "• MySQL ROLLBACK"], fill=WHITE, outline=NAVY, head_fill=NAVY)
 
     arrow(d, 330, 305, 370, 305, NAVY)
@@ -280,7 +281,7 @@ def gen_07():
 
     box(d, 60, 520, 1480, 260, "Controles Verificados Automáticamente en CI y QA", [
         "• scripts/smoke-prod.mjs: verifica x-content-type-options: nosniff, ausencia de x-powered-by, ALLOW_DEMO_LOGIN, taxRate y 400 en ?categoryId=abc.",
-        "• scripts/verify-e2e.mjs: valida redirección RBAC para waiter y kitchen al intentar acceder a /admin y limpieza de datos E2E.",
+        "• scripts/verify-e2e.mjs: valida bloqueo RBAC ('Acceso restringido') para waiter y kitchen al acceder a /admin y limpieza E2E.",
         "• server/src/tests/api.test.js: valida emisión y rechazo de reuso de sse-ticket, idempotencia de órdenes, 403 RBAC y 429 Rate Limit.",
     ], fill=WHITE, outline=BORDER, head_fill=DARK)
     img.save(OUT_DIR / "07-flujo-seguridad-sse-rbac.png")

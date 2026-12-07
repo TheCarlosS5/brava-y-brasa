@@ -17,11 +17,11 @@
 ### 2. Backend, Seguridad & Base de Datos
 - [x] Esquema MySQL 8.0 de **7 tablas** en 3FN (`users`, `categories`, `menu_items`, `restaurant_tables`, `orders`, `order_items`, `order_status_history`) con `orders.idempotency_key`.
 - [x] **27 endpoints** (26 REST + 1 SSE `/api/events`), incluyendo `GET /api/auth/me`, `POST /api/auth/sse-ticket` y `PUT /api/tables/:id`.
-- [x] Endurecimiento: `Helmet` (`nosniff`, sin `X-Powered-By`), `express-rate-limit` con *cooldown* `429`, `Idempotency-Key`, `TAX_RATE` configurable y RBAC estricto.
+- [x] Endurecimiento: `Helmet` (`nosniff`, sin `X-Powered-By`), middleware propio `rateLimit.js` con *cooldown* `429` y lockout de login, `Idempotency-Key`, `TAX_RATE` configurable y RBAC estricto.
 
 ### 3. Operación en Tiempo Real (Sala, Cocina KDS & Admin)
-- [x] `/orders`: Mapa de 10 mesas, constructor de comandas, paginación y `ConfirmDialog` para cancelaciones.
-- [x] `/kitchen`: Tablero KDS en tiempo real con `GSAP Flip`, filtros por estado y alertas sonoras Web Audio API.
+- [x] `/orders`: Mapa de 10 mesas, constructor de comandas, filtro por estado/mesa con vista *Ver todos* y `ConfirmDialog` para cancelaciones.
+- [x] `/kitchen`: Tablero KDS en tiempo real con `GSAP Flip`, filtros por zona y *Solo retrasadas*, y alertas sonoras Web Audio API.
 - [x] `/admin`: KPIs diarios, CRUD de categorías/platillos/mesas y conmutador de tema oscuro/claro M3 Expressive.
 
 ### 4. QA Automatizado & Documentación SENA ADSO

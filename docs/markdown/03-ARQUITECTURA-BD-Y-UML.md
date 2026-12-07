@@ -18,7 +18,7 @@
    - Vistas operativas (`/orders`, `/kitchen`, `/admin`) estilizadas con tokens **Material Design 3 Expressive** (modo oscuro por defecto y tema claro conmutable).
    - Cliente SSE (`RealtimeContext`) que solicita tickets efímeros en `POST /api/auth/sse-ticket` y mantiene la conexión `GET /api/events?ticket=...`.
 2. **Capa de Aplicación y Seguridad (`server/` — Node.js + Express 4):**
-   - **Endurecimiento:** `helmet` (cabeceras seguras, supresión de `X-Powered-By`), `cors` con orígenes configurables y `express-rate-limit` diferenciado (general y `/api/auth/login` con cabecera `Retry-After`).
+   - **Endurecimiento:** `helmet` (cabeceras seguras, supresión de `X-Powered-By`), `cors` con orígenes configurables y middleware propio `server/src/middlewares/rateLimit.js` (límite global, login IP/lockout, menú, pedidos, mutaciones y SSE con cabecera `Retry-After`).
    - **Enrutamiento y Validación:** `routes/` → `validators/` (esquemas `zod` estrictos para `body`, `params` y `query`) → `services/` (lógica de negocio y transacciones).
    - **Reglas de Negocio Server-Side:** Cálculo de impuestos mediante `TAX_RATE` configurable (respaldo `0.16`), prevención de duplicados mediante `Idempotency-Key`, máquina de estados estricta y registro de auditoría.
 3. **Capa de Persistencia (`database/` — MySQL 8.0 InnoDB):**
@@ -88,9 +88,9 @@
 | `waiter_id` | `INT` | `NULL, FK → users(id)` | Usuario que registró el pedido. |
 | `status` | `ENUM('pending','preparing','ready','served','cancelled')` | `NOT NULL, DEFAULT 'pending'` | Estado del ciclo de vida. |
 | `customer_notes` | `VARCHAR(255)` | `NULL` | Observaciones generales del cliente. |
-| `subtotal` | `DECIMAL(10,2)` | `NOT NULL, CHECK (>= 0)` | Suma de ítems sin impuestos. |
-| `tax` | `DECIMAL(10,2)` | `NOT NULL, CHECK (>= 0)` | Impuesto calculado con `TAX_RATE`. |
-| `total` | `DECIMAL(10,2)` | `NOT NULL, CHECK (>= 0)` | Total final (`subtotal + tax`). |
+| `subtotal` | `DECIMAL(10,2)` | `NOT NULL, CHECK (subtotal > 0)` | Suma de ítems sin impuestos. |
+| `tax` | `DECIMAL(10,2)` | `NOT NULL, CHECK (tax >= 0)` | Impuesto calculado con `TAX_RATE`. |
+| `total` | `DECIMAL(10,2)` | `NOT NULL, CHECK (total > 0)` | Total final (`subtotal + tax`). |
 | `idempotency_key` | `VARCHAR(64)` | `NULL, UNIQUE` | Llave UUID v4 para evitar duplicación en reintentos. |
 | `created_at` / `updated_at` | `DATETIME` | `NOT NULL` | Tiempos de creación y última actualización. |
 
@@ -155,12 +155,13 @@ stateDiagram-v2
   preparing --> ready : Cocina marca listo
   preparing --> cancelled : Mesero/Admin cancela (ConfirmDialog)
   ready --> served : Mesero/Admin entrega en mesa
+  ready --> cancelled : Mesero/Admin cancela (ConfirmDialog)
   served --> [*]
   cancelled --> [*]
 ```
 
-- **Estados de Ítem (`order_items.item_status`):** `queued` → `cooking` → `ready`.
-- **Estados de Mesa (`restaurant_tables.status`):** `available` ↔ `occupied` ↔ `cleaning` / `reserved` (transición automática a `occupied` al crear orden y retorno automático a `available` al cerrar el último pedido activo).
+- **Estados de Ítem (`order_items.item_status`):** `queued` → `cooking` → `ready` (estrictamente hacia adelante, sin reversión).
+- **Estados de Mesa (`restaurant_tables.status`):** `available` ↔ `occupied` ↔ `cleaning` / `reserved` (transición automática a `occupied` al crear orden y retorno automático a `available` al cancelar `cancelled` el último pedido activo; en `served` la mesa se libera manualmente).
 
 ---
 
@@ -186,18 +187,17 @@ sequenceDiagram
     S->>DB: SELECT id FROM orders WHERE idempotency_key = ?
     alt Clave ya registrada
       DB-->>S: Orden existente
-      S->>DB: ROLLBACK
-      S-->>C: 200 OK (Orden idempotente)
+      S-->>C: 201 Created (Orden idempotente)
     else Nueva comanda
       S->>DB: SELECT price, is_available FROM menu_items
-      alt Platillo agotado o transición inválida
+      alt Platillo agotado o categoría inactiva
         S->>DB: ROLLBACK
-        S-->>C: 409 Conflict
+        S-->>C: 400 Bad Request
       else Válido
         S->>DB: INSERT orders (TAX_RATE), order_items, history
         S->>DB: UPDATE restaurant_tables SET status='occupied'
         S->>DB: COMMIT
-        S->>SSE: broadcast('order.created' & 'table.status_changed')
+        S->>SSE: broadcast('order.created' & 'table.updated')
         S-->>C: 201 Created
       end
     end
