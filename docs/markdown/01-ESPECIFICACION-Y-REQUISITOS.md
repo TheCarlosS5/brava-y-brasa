@@ -1,145 +1,163 @@
-# 01. Especificación Técnica, Alcance y Requisitos (32 RF Específicos)
+# 01 — Especificación de Requisitos de Software (SRS — IEEE 830)
 
-**Proyecto Formativo #5 — Sistema de Pedidos para Restaurantes (*Brava & Brasa*)**  
-**Programa:** Análisis y Desarrollo de Software (ADSO) — SENA  
-**Categoría:** Proyectos de gestión empresarial (Nivel básico–intermedio con tiempo real)  
-**Stack Tecnológico:** React 19 + TypeScript + Vite + GSAP · Node.js + Express + Zod + JWT + SSE · MySQL 8.0 (`mysql2/promise`)  
-**Foco de Inteligencia Artificial:** Generación asistida de interfaces (M3 Expressive + Google Fonts + GSAP Scroll Hero) y validaciones multicapa (Zod + restricciones SQL + reglas de negocio)
+## 1. Control Documental
 
----
-
-## 1. Planteamiento del Problema
-
-En restaurantes con atención simultánea en salón, terraza y barra que todavía operan con comandas en papel, mensajes verbales o hojas de cálculo sueltas, se producen fallas críticas en las franjas de mayor afluencia:
-
-1. **Desincronización entre salón y cocina:** las comandas tardan en llegar a la estación caliente, se pierden anotaciones específicas del comensal (alergias, término de cocción, sin ingredientes) y el mesero desconoce en qué momento exacto está listo un platillo.
-2. **Errores de disponibilidad y facturación manual:** se ofrecen platos agotados o se cometen equivocaciones al sumar precios, calcular impuestos (IVA 16 %) o liberar mesas que mantienen órdenes activas.
-3. **Ausencia de trazabilidad administrativa:** sin historial de cambios de estado ni métricas consolidadas, la administración carece de datos objetivos sobre ventas servidas, ticket promedio, ranking de platillos y tiempos reales de preparación.
-
-El sistema **Brava & Brasa** resuelve esta problemática centralizando menú, mesas, pedidos, tablero KDS de cocina en tiempo real y administración sobre MySQL 8.0 con transacciones ACID, autenticación JWT/RBAC y difusión inmediata por Server-Sent Events (SSE).
+| Campo | Valor |
+|---|---|
+| **Proyecto** | Brava & Brasa — Sistema Integral de Pedidos y Operación Gastronómica |
+| **Versión** | `2.0.0` |
+| **Fecha** | Diciembre de 2026 (`2026-12`) |
+| **Autor / Aprendiz** | Carlos Stiven Gutiérrez Ramírez (`@TheCarlosS5`) |
+| **Programa** | Tecnología en Análisis y Desarrollo de Software (ADSO) — SENA |
+| **Ficha** | `3407799` |
+| **Repositorio GitHub** | `https://github.com/TheCarlosS5/brava-y-brasa` |
+| **Estándar de Referencia** | IEEE 830-1998 / ISO/IEC/IEEE 29148 |
 
 ---
 
-## 2. Objetivos
+## 2. Resumen Ejecutivo
 
-### 2.1 Objetivo General
-Desarrollar e integrar una aplicación web funcional y desplegable para la gestión integral de pedidos en restaurantes (menú, pedidos/mesas, cocina en tiempo real y administración), utilizando React, Node.js y MySQL 8.0, con interfaces asistidas por IA bajo Material Design 3 Expressive y validación estricta multicapa.
+**Brava & Brasa** es una plataforma web full-stack diseñada para digitalizar la experiencia gastronómica de un restaurante artesanal desde dos frentes complementarios:
 
-### 2.2 Objetivos Específicos
-1. **Modelar e implementar la base de datos relacional en MySQL 8.0** con 7 tablas InnoDB, integridad referencial (`FOREIGN KEY`), restricciones `CHECK`, índices de consulta y datos semilla (`database/schema.sql`, `database/seed.sql`).
-2. **Construir una API REST segura en Node.js + Express** con autenticación JWT (`bcryptjs`), control de acceso basado en roles (`admin`, `waiter`, `kitchen`), validación de esquemas con Zod, cálculo exclusivo de totales en servidor y difusión SSE (`/api/events`).
-3. **Diseñar e implementar una interfaz web responsiva y accesible** con la paleta Material Design 3 Expressive extraída de los videos comerciales locales del restaurante, fuentes Google Fonts y un hero introductorio en `<canvas>` impulsado por GSAP ScrollTrigger.
-4. **Integrar los 4 módulos operativos** (`Menú`, `Pedidos y Mesas`, `Cocina KDS`, `Administración`) junto con el servidor unificado de producción (`client/dist` + `/api/*`), garantizando cero desbordamientos en escritorio (`1440×900`) y móvil (`375×812`).
-5. **Validar la calidad del software y documentar la ingeniería completa** mediante pruebas automatizadas API (`node --test`), pruebas E2E/smoke en navegador y producción, colección Postman y trazabilidad transparente del uso de Inteligencia Artificial.
+1. **Experiencia Comercial (Front-of-House):** Un *Showcase* cinematográfico interactivo de 6 capítulos y 753 fotogramas locales sincronizados con *scroll* (`GSAP ScrollTrigger`), acompañado de una carta digital de 6 categorías y 18 platillos con portadas WebP locales, previsualización en video MP4 al pasar el cursor y modal *Quick-View*.
+2. **Operación Interna en Tiempo Real (Back-of-House):** Un ecosistema autenticado por roles (`waiter`, `kitchen`, `admin`) respaldado por Node.js, Express 4, MySQL 8.0 (transacciones ACID e idempotencia) y *Server-Sent Events* (SSE) con tickets efímeros de un solo uso para sincronizar sala, cocina (KDS) y administración sin recargas manuales.
 
 ---
 
-## 3. Alcance y Restricciones
+## 3. Descripción General del Proyecto
 
-### 3.1 Dentro del Alcance (Incluido)
-- **Hero Comercial Interactivo (`/`):** recorrido audiovisual de **6 capítulos** (*Entrada, Pizza, Pasta, Burger, Volcán, Bebida*) con alternancia izquierda ↔ derecha y espejo horizontal en 3 escenas (*Pizza, Burger, Bebida*) sobre **753 fotogramas curados** (**897 WebP** en `client/public/frames/`) en `<canvas>` con GSAP ScrollTrigger (`+=3000`), accesos rápidos y 6 especialidades en vivo.
-- **Módulo Menú (`/menu`):** catálogo público con **6 categorías** y **18 platillos**, portadas WebP locales + previews MP4 `720p` al pasar el cursor, búsqueda instantánea, filtro de disponibles, alternancia de stock y envío a comanda.
-- **Módulo Pedidos y Mesas (`/orders`):** mapa interactivo por zonas, cambio controlado de estado de mesa, constructor de comandas con cálculo en servidor (`subtotal`, `IVA 16%`, `total`), entrega (`served`) y cancelación.
-- **Módulo Cocina KDS (`/kitchen`):** tablero Kanban en vivo con cronómetro, barra de progreso por ítem, alertas por demora y avance por platillo o por orden completa con `GSAP Flip`.
-- **Módulo Administración (`/admin`):** KPIs diarios, ranking Top 5 de platillos, auditoría histórica de estados y CRUD de platillos, categorías y mesas.
-- **Tema Dual y Despliegue:** modo oscuro principal, modo claro diurno, modo producción unificado (`npm start`) y contenedores Docker (`Dockerfile`, `docker-compose.yml`).
+### 3.1 Planteamiento del Problema
+En restaurantes de servicio completo con alta rotación, la toma manual de comandas en papel o sistemas desconectados genera cuatro cuellos de botella críticos:
+- **Pérdida y ambigüedad de comandas:** Notas ilegibles o modificaciones verbales que provocan reprocesos en cocina.
+- **Desincronización sala-cocina:** El mesero desconoce en qué momento exacto un plato pasa a preparación o está listo para entrega.
+- **Sobrecarga visual y fricción de uso:** Interfaces obsoletas con múltiples pantallas bloqueantes que ralentizan al personal en horas pico.
+- **Ausencia de trazabilidad e idempotencia:** Doble envío accidental de pedidos en conexiones móviles inestables y falta de historial auditable de estados.
 
-### 3.2 Fuera del Alcance (Restricciones Explícitas del MVP)
-- **No integra pasarela bancaria real** (datáfono, PSE, Stripe ni Webhooks financieros).
-- **No genera facturación electrónica tributaria oficial** (DIAN / SAT / XML) ni impresión ESC-POS directa.
-- **No controla inventario de materia prima por gramaje ni nómina/contabilidad**.
-- **No cubre domicilios externos con rastreo GPS**; su alcance se concentra en operación en restaurante (*Salón Principal, Terraza, Barra*).
+### 3.2 Propósito
+Proveer una aplicación web progresiva, segura, responsiva y auditada bajo principios de **Material Design 3 Expressive** que unifique la vitrina gastronómica pública con la operación transaccional en tiempo real de meseros, cocineros y administradores.
+
+### 3.3 Justificación
+- **Técnica:** Demuestra dominio integral del ciclo de vida de software ADSO (modelado relacional 3FN, API RESTful validada con Zod, seguridad multicapa con Helmet/RateLimit/JWT, SSE en tiempo real, animaciones de alto rendimiento a 60 fps y pruebas automatizadas E2E + smoke).
+- **Operativa:** Reduce el tiempo entre toma de comanda y visualización en cocina a menos de 300 ms, elimina duplicados mediante `Idempotency-Key` y automatiza el cálculo de impuestos configurables (`TAX_RATE`).
+- **Experiencia de Usuario:** Eleva la percepción de marca mediante narrativa visual cinematográfica con soporte estricto para `prefers-reduced-motion` y accesibilidad WCAG 2.1 AA.
+
+### 3.4 Objetivos
+
+#### Objetivo General
+Desarrollar e implantar el sistema web **Brava & Brasa v2.0** para gestionar el catálogo gastronómico, la toma de pedidos en mesa, el despacho en cocina (KDS) y la administración operativa en tiempo real bajo estándares de calidad SENA ADSO.
+
+#### Objetivos Específicos
+1. Construir una vitrina pública interactiva con *scroll-scrubbing* de 6 capítulos (753 fotogramas WebP locales) y una carta digital de 18 platillos con clips MP4 y modal *Quick-View*.
+2. Implementar autenticación stateless con JWT, control de acceso basado en roles (RBAC), limitación de tasa (*rate limiting*) y tickets efímeros para conexiones SSE.
+3. Garantizar la integridad transaccional (ACID) en la creación de pedidos con `Idempotency-Key`, cálculo dinámico de impuestos (`TAX_RATE`) y actualización automática de estados de mesa.
+4. Desplegar un tablero KDS en cocina con transiciones fluidas (`GSAP Flip`), filtros por estado y alertas sonoras sintetizadas mediante Web Audio API.
+5. Proveer un panel administrativo para CRUD completo de categorías, platillos y mesas, además de métricas operativas diarias y soporte de tema claro/oscuro.
+6. Validar la calidad mediante pruebas unitarias/integración de API, pruebas E2E multi-rol con `playwright-core` y pruebas *smoke* de producción.
+
+### 3.5 Alcance
+El sistema cubre:
+- Portal público (`/`, `/menu`) sin autenticación requerida.
+- Portal operativo protegido (`/login`, `/orders`, `/kitchen`, `/admin`).
+- API RESTful de 26 endpoints + 1 canal SSE (`/api/events`) documentados en Postman y Markdown.
+- Base de datos relacional MySQL 8.0 con 7 tablas e historial completo de transiciones.
+- Empaquetado reproducible con Docker (`Dockerfile` y `docker-compose.yml`) y suite de QA automatizada.
+
+Quedan fuera del alcance de la versión 2.0: pasarela de pagos con tarjeta bancaria en línea, facturación electrónica DIAN y aplicación móvil nativa compilada (iOS/Android).
+
+### 3.6 Perspectiva del Producto
+Brava & Brasa opera como aplicación monolítica modular en producción (el servidor Express sirve tanto `/api/*` como los activos estáticos compilados de Vite en `client/dist` y los medios locales `/frames/*` y `/media/*`) o en modo desacoplado durante desarrollo (`localhost:5173` con proxy hacia `localhost:4000`).
+
+### 3.7 Suposiciones y Dependencias
+- Disponibilidad de **Node.js 20+** (validado en v26.13.1), **MySQL 8.0+** y **Python 3.12+** (para generación de diagramas y entregables Word).
+- Navegadores modernos con soporte ES2022, Canvas 2D, `EventSource` (SSE) y Web Audio API.
+- Variables de entorno configuradas (`.env` en `server/` con `JWT_SECRET`, credenciales MySQL, `TAX_RATE` y `ALLOW_DEMO_LOGIN`).
 
 ---
 
-## 4. Actores y Perfiles de Usuario (RBAC)
+## 4. Interfaces Externas (IEEE 830 §3.1)
 
-| Actor / Rol (`role`) | Credencial Demo | Responsabilidades y Permisos |
+| Tipo (IEEE 830 §3.1) | Especificación Técnica en Brava & Brasa |
+|---|---|
+| **3.1.1 Interfaces de Usuario** | SPA construida en React 19 + TypeScript con tokens **Material Design 3 Expressive** (tema oscuro por defecto y conmutador a tema claro persistente en `localStorage`). Diseño responsivo sin desbordamiento horizontal desde `375×812` (móvil) hasta `1440×900` (escritorio). Incluye barra de navegación superior con estado de conexión SSE, accesos por rol, diálogos modales accesibles (`role="dialog"`, cierre con `Escape`), notificaciones *toast* no bloqueantes y soporte para `prefers-reduced-motion`. |
+| **3.1.2 Interfaces de Hardware** | Servidor Linux/Windows x64 o ARM64 (mínimo 1 vCPU, 512 MB RAM para Node.js + MySQL). Terminales cliente: tabletas o pantallas táctiles de cocina (KDS 1080p con salida de audio), teléfonos móviles de meseros (375 px+) y estaciones de administración. |
+| **3.1.3 Interfaces de Software** | - **Frontend:** React 19, React Router 7, GSAP 3 (`ScrollTrigger`, `Flip`), Vite 6.<br>- **Backend:** Node.js, Express 4, `mysql2/promise`, `zod`, `bcryptjs`, `jsonwebtoken`, `helmet`, `express-rate-limit`, `cors`.<br>- **Base de Datos:** MySQL 8.0+ (motor InnoDB, juego de caracteres `utf8mb4_unicode_ci`).<br>- **QA y Documentación:** `playwright-core`, `node:test`, Python 3.12 (`Pillow 13.0.0`, `python-docx 1.2.0`). |
+| **3.1.4 Interfaces de Comunicación** | - Protocolo **HTTP/1.1** (o HTTPS detrás de proxy inverso) con cargas JSON UTF-8 (`Content-Type: application/json`, límite 1 MB).<br>- Canal **Server-Sent Events (`text/event-stream`)** unidireccional servidor→cliente en `GET /api/events?ticket=<uuid>` con *heartbeat* periódico cada 25 s.<br>- Cabeceras estándar de seguridad (`X-Content-Type-Options: nosniff`, CSP/Helmet), control de tasa (`RateLimit-*`, `Retry-After`) e idempotencia (`Idempotency-Key`). |
+
+---
+
+## 5. Requisitos Funcionales (36 RF)
+
+### Módulo A: Showcase y Carta Pública (`RF-01` .. `RF-09`)
+| ID | Requisito Funcional | Prioridad |
 |---|---|---|
-| **Visitante / Comensal** *(público)* | No requiere login | Explora el Hero comercial (`/`), consulta el menú público (`/menu`), categorías, precios y tiempos. |
-| **Mesero (`waiter`)** | `mesero@restaurante.local` / `123456` | Consulta mesas, reserva o libera mesas elegibles, arma y envía comandas, entrega pedidos listos (`served`) o cancela órdenes activas. |
-| **Cocina (`kitchen`)** | `cocina@restaurante.local` / `123456` | Monitorea cola KDS en vivo, cambia disponibilidad de platillos (*Disponible / Agotado*), avanza cocción ítem por ítem (`queued → cooking → ready`) u orden completa (`preparing` / `ready`). |
-| **Administrador (`admin`)** | `admin@restaurante.local` / `123456` | Acceso total a KPIs diarios, Top 5 platillos, auditoría de estados, CRUD de menú/categorías/mesas y todas las acciones operativas de salón y cocina. |
+| **RF-01** | El sistema debe presentar un *Showcase* cinematográfico interactivo en `/` compuesto por **6 capítulos** (*Entradas & Tapas*, *Pizzas Artesanales*, *Pastas Frescas*, *Burgers de Autor*, *Postres & Dulce* y *Bebidas & Coctelería*) respaldados por **753 fotogramas WebP locales** renderizados en `<canvas>`. | Alta |
+| **RF-02** | El usuario debe poder desplazarse con el *scroll* (GSAP `ScrollTrigger`) o seleccionar pestañas (`role="tab"`) para navegar entre los 6 capítulos con alternancia visual izquierda/derecha (`.is-right`). | Alta |
+| **RF-03** | Cuando el sistema operativo o navegador tenga activado `prefers-reduced-motion: reduce`, el *Showcase* debe deshabilitar interpolaciones suaves de inercia y actualizar el fotograma de forma discreta sin bloquear la navegación. | Alta |
+| **RF-04** | En `/menu`, el sistema debe listar las **6 categorías activas** ordenadas por `display_order`, permitiendo filtrar por categoría y buscar platillos por nombre o descripción en tiempo real. | Alta |
+| **RF-05** | Cada tarjeta de platillo debe mostrar su portada WebP local (`/media/dishes/*.webp`), precio formateado, tiempo estimado de preparación, insignia de destacado (`is_featured`) y estado de disponibilidad (`is_available`). | Alta |
+| **RF-06** | Al pasar el cursor sobre la tarjeta de un platillo con clip disponible, el sistema debe reproducir de forma silenciosa y en bucle el video MP4 local correspondiente (`/media/clips/*.mp4`). | Media |
+| **RF-07** | Al pulsar "Vista rápida" en un platillo, el sistema debe abrir un modal accesible (`role="dialog"`) *Quick-View* con video MP4, descripción completa, precio y cierre mediante tecla `Escape` o botón de cierre. | Alta |
+| **RF-08** | El catálogo público debe consultar `GET /api/menu/categories` y `GET /api/menu` validando parámetros opcionales (`categoryId`, `search`, `featured`, `available`) y retornando error `400` ante parámetros malformados. | Alta |
+| **RF-09** | El visitante debe poder navegar entre `/` (Showcase), `/menu` (Carta) y `/login` (Acceso operativo) desde la barra de navegación superior sin requerir autenticación previa. | Alta |
 
----
-
-## 5. Requisitos Funcionales Específicos (RF-01 a RF-32)
-
-### 5.1 Módulo Hero Audiovisual y Experiencia de Entrada
-| Código | Requisito Funcional Específico | Prioridad | CU | Regla de Negocio / Validación |
-|---|---|---|---|---|
-| **RF-01** | Reproducción secuencial de fotogramas de los **6 capítulos comerciales** (*Entrada, Pizza, Pasta, Burger, Volcán, Bebida*) controlada mediante scroll vertical en `<canvas>`. | Media | CU-01 | Precarga prioritaria por keyframes y lotes rápidos sobre **753 fotogramas curados** (**897 extraídos** en `client/public/frames/`). |
-| **RF-02** | Selección directa de capítulo mediante **6 píldoras interactivas centradas (`01..06`)** y alternancia animada izquierda ↔ derecha con 3 capítulos en espejo (*Pizza, Burger, Bebida*). | Media | CU-02 | Al cambiar de capítulo por scroll o clic, `<canvas>` espeja las escenas impares (`scale(-1, 1)`), desplaza la viñeta y anima la entrada lateral del texto. |
-| **RF-03** | Continuidad del *scrub* audiovisual `1:1` cuando el sistema operativo del usuario tiene activada la preferencia `prefers-reduced-motion: reduce`. | Media | CU-03 | Usa `scrub: true` desactivando animaciones secundarias de entrada, escala o paralaje para garantizar accesibilidad sin perder funcionalidad. |
-| **RF-04** | Despliegue dinámico de especialidades destacadas (`is_featured = true`) desde MySQL y accesos rápidos a `/menu`, `/orders` y `/kitchen`. | Media | CU-04 | Carga `GET /api/menu?availableOnly=true`; revela tarjetas con `ScrollTrigger.batch` y enlace directo `Pedir` hacia `/orders?add=ID`. |
-
-### 5.2 Módulo Autenticación, Sesión y Autorización (RBAC)
-| Código | Requisito Funcional Específico | Prioridad | CU | Regla de Negocio / Validación |
-|---|---|---|---|---|
-| **RF-05** | Inicio de sesión mediante correo electrónico y contraseña contra MySQL, verificando hash `bcryptjs` y generando token JWT firmado. | Alta | CU-05 | Zod exige email válido y contraseña `>= 4` chars (`400`); credenciales erróneas o usuario inactivo responden `401`. |
-| **RF-06** | Accesos rápidos de demostración en `/login` condicionados al entorno (`ALLOW_DEMO_LOGIN`) y restauración automática de sesión al recargar. | Media | CU-06 | `GET /api/auth/config` habilita botones demo en desarrollo o entornos autorizados y los oculta en producción; `GET /api/auth/me` valida el JWT almacenado (`401` limpia sesión). |
-| **RF-07** | Protección de rutas privadas en frontend (`ProtectedRoute`) y autorización estricta por rol en backend (`requireAuth`, `requireRole`). | Crítica | CU-07 | Bloquea el acceso de `waiter` a `/api/admin/summary` (`403`) y el de `kitchen` a `POST /api/orders` (`403`). |
-| **RF-08** | Cierre de sesión seguro desde la barra superior o lateral eliminando credenciales locales y redirigiendo a ruta segura. | Alta | CU-08 | Limpia `token` y contexto `AuthContext` dejando disponibles únicamente las rutas públicas (`/` y `/menu`). |
-
-### 5.3 Módulo Menú Digital
-| Código | Requisito Funcional Específico | Prioridad | CU | Regla de Negocio / Validación |
-|---|---|---|---|---|
-| **RF-09** | Consulta pública de categorías activas ordenadas por prioridad de visualización (`display_order ASC`). | Alta | CU-09 | Endpoint público `GET /api/menu/categories`; admite `?includeInactive=true` para administración. |
-| **RF-10** | Búsqueda textual en tiempo real y filtrado de platillos por categoría y estado de disponibilidad (`Solo disponibles`). | Alta | CU-10 | Filtrado instantáneo en cliente y soporte de consulta API `GET /api/menu?categoryId=&availableOnly=&search=`. |
-| **RF-11** | Visualización detallada de cada platillo: categoría, precio unitario, descripción, tiempo estimado (`prep_time_minutes`), fotografía y estado. | Alta | CU-11 | Muestra distintivo verde `Disponible` o rojo `Agotado` e iconos Material Symbols Rounded. |
-| **RF-12** | Cambio rápido de disponibilidad de un platillo (*Marcar agotado* / *Reactivar*) autorizado exclusivamente a `kitchen` y `admin`. | Crítica | CU-12 | Endpoint `PATCH /api/menu/:id/availability` con validación booleana Zod; difunde evento SSE `menu.updated`. |
-| **RF-13** | Envío directo de un platillo disponible desde la tarjeta de menú hacia el constructor de comanda (`/orders?add=ID`). | Media | CU-13 | Visible para `waiter` y `admin`; al abrir `/orders` añade automáticamente 1 unidad al borrador activo y limpia el query param. |
-
-### 5.4 Módulo Gestión de Mesas y Zonas
-| Código | Requisito Funcional Específico | Prioridad | CU | Regla de Negocio / Validación |
-|---|---|---|---|---|
-| **RF-14** | Visualización del mapa interactivo de mesas con filtro por zona física (*Todas*, *Salón Principal*, *Terraza*, *Barra*). | Alta | CU-14 | Endpoint autenticado `GET /api/tables` ordenado por `zone ASC, table_number ASC`. |
-| **RF-15** | Consulta en tiempo real por cada mesa de su capacidad, estado (`available`, `occupied`, `reserved`, `cleaning`), conteo de órdenes activas y saldo acumulado. | Alta | CU-15 | Calculado en SQL mediante subconsultas sobre órdenes `pending`, `preparing` y `ready`. |
-| **RF-16** | Cambio controlado del estado de mesa (*Reservar*, *Liberar mesa*) autorizado a `waiter` y `admin`. | Alta | CU-16 | Endpoint `PATCH /api/tables/:id/status` validado con `tableStatusSchema`; emite SSE `table.updated`. |
-| **RF-17** | Bloqueo de integridad que impide liberar (`available`) o pasar a limpieza (`cleaning`) una mesa mientras tenga órdenes activas sin cerrar. | Crítica | CU-17 | Responde HTTP `409 Conflict` indicando que deben servirse o cancelarse sus pedidos activos primero. |
-
-### 5.5 Módulo Pedidos y Comandas
-| Código | Requisito Funcional Específico | Prioridad | CU | Regla de Negocio / Validación |
-|---|---|---|---|---|
-| **RF-18** | Armado interactivo de borrador de comanda: seleccionar mesa, agregar/quitar platillos, ajustar cantidades (`1..50`) y escribir notas por ítem y nota general. | Crítica | CU-18 | Validado previamente en cliente con `orderDraftSchema` (Zod) mostrando error inline si falta mesa o ítems. |
-| **RF-19** | Validación estricta en backend al recibir una comanda (`POST /api/orders`) rechazando platillos inexistentes o agotados y mesas en estado `cleaning`. | Crítica | CU-19 | `createOrderSchema` rechaza arreglos vacíos (`400`); mesa en limpieza retorna `409`; platillo agotado retorna `400`. |
-| **RF-20** | Persistencia transaccional ACID de la comanda calculando `subtotal`, `IVA (16 %)` y `total` exclusivamente en servidor a partir de precios vigentes en MySQL. | Crítica | CU-20 | Usa `withTransaction` + `SELECT ... FOR UPDATE` sobre la mesa, inserta `orders`, `order_items`, `order_status_history` y actualiza mesa a `occupied`. |
-| **RF-21** | Consulta filtrable del listado de pedidos activos y recientes con detalle de mesa, mesero, estado, ítems solicitados y total. | Alta | CU-21 | Endpoint `GET /api/orders?status=&tableId=&limit=50` hidratado en orden descendente de creación. |
-| **RF-22** | Entrega de pedidos listos (`ready → served`) y cancelación controlada (`pending/preparing/ready → cancelled`) por salón o administración. | Crítica | CU-22 | Valida `ALLOWED_ORDER_TRANSITIONS` (`409` si intenta saltar `pending → served`); al cancelar última orden activa, libera la mesa a `available`. |
-
-### 5.6 Módulo Cocina en Tiempo Real (KDS)
-| Código | Requisito Funcional Específico | Prioridad | CU | Regla de Negocio / Validación |
-|---|---|---|---|---|
-| **RF-23** | Tablero Kanban KDS en `/kitchen` dividido en columnas *Pendientes*, *En preparación* y *Listos en pase* con cola activa en vivo. | Crítica | CU-23 | Endpoint `GET /api/orders/kitchen/queue` ordenado por prioridad (`pending`, `preparing`, `ready`) y antigüedad (`created_at ASC`). |
-| **RF-24** | Cronómetro por segundo en cada comanda KDS, barra visual de progreso por ítems y resaltado de alerta cuando supera `estimated_prep_minutes`. | Alta | CU-24 | Calcula `elapsed_seconds` desde el servidor en MySQL y actualiza el minutero cada segundo en cliente. |
-| **RF-25** | Avance individual por platillo en KDS (`queued → cooking → ready`) con promoción automática de la comanda padre y transición animada `GSAP Flip`. | Crítica | CU-25 | Primer ítem fuera de `queued` asciende la orden `pending → preparing`; todos `ready` la ascienden a `ready` registrando historial y SSE `order.updated`. |
-| **RF-26** | Avance masivo de comanda completa en KDS (*Iniciar preparación* y *Marcar todo listo*) autorizado a `kitchen` y `admin`. | Alta | CU-26 | Sincroniza en la misma transacción todos los `order_items` coherentes (`cooking` o `ready`) y registra en `order_status_history`. |
-
-### 5.7 Módulo Administración, Analítica y CRUD
-| Código | Requisito Funcional Específico | Prioridad | CU | Regla de Negocio / Validación |
-|---|---|---|---|---|
-| **RF-27** | Cálculo y visualización de 4 KPIs del día en `/admin`: *Ventas servidas hoy*, *Órdenes activas*, *Ticket promedio* y *Tiempo medio de cocina*. | Alta | CU-27 | Endpoint exclusivo `admin` `GET /api/admin/summary`; considera solo órdenes `served` del día para ventas y ticket promedio. |
-| **RF-28** | Ranking Top 5 de platillos más pedidos con barras proporcionales de ingreso y bitácora cronológica de los últimos 15 cambios de estado. | Alta | CU-28 | Excluye órdenes `cancelled` en el ranking; une `order_status_history` con `users`, `orders` y `restaurant_tables`. |
-| **RF-29** | Gestión CRUD administrativa completa de platillos (`POST/PUT/DELETE /api/menu`), categorías (`POST/PUT/DELETE /api/menu/categories`) y mesas (`POST/PUT/DELETE /api/tables`). | Alta | CU-29 | Validación Zod completa (`price > 0` con tolerancia exacta a 2 decimales como `19.99`, `capacity 1..20`), bloqueo `409` al liberar mesas editadas con órdenes activas o eliminar categorías con platillos. |
-
-### 5.8 Módulo Transversal: Tiempo Real, Usabilidad y Despliegue
-| Código | Requisito Funcional Específico | Prioridad | CU | Regla de Negocio / Validación |
-|---|---|---|---|---|
-| **RF-30** | Sincronización automática autenticada vía Server-Sent Events (`GET /api/events` con JWT) ante eventos de orden, mesa y menú. | Crítica | CU-30 | Rechaza conexiones sin JWT válido (`401`), mantiene heartbeat cada 25 s y muestra indicador `En vivo` al personal autenticado. |
-| **RF-31** | Alternancia persistente entre modo oscuro (principal) y modo claro diurno en toda la aplicación operativa. | Media | CU-31 | Guarda preferencia en `localStorage` y aplica `data-theme="light|dark"` manteniendo contraste WCAG AA/AAA. |
-| **RF-32** | Operación unificada de producción y contenedores donde Node.js/Express sirve el frontend compilado (`client/dist`), los frames WebP y `/api/*`. | Alta | CU-32 | Fallback SPA para rutas cliente y JSON `404` exclusivo para `/api/*`; listo en `npm start` y `docker compose up`. |
-
----
-
-## 6. Requisitos No Funcionales (RNF-01 a RNF-08)
-
-| Código | Categoría | Criterio Verificable |
+### Módulo B: Autenticación, Seguridad y Tiempo Real (`RF-10` .. `RF-16`)
+| ID | Requisito Funcional | Prioridad |
 |---|---|---|
-| **RNF-01** | **Rendimiento Multimedia** | Los **897 fotogramas WebP** (`1280 px`, `753` curados en Hero) y 18 portadas/clips locales en `client/public/media/` deben cargarse de forma progresiva para lograr *scrub* fluido a 60 fps. |
-| **RNF-02** | **Seguridad e Integridad** | Contraseñas hasheadas con `bcryptjs`, tokens JWT firmados (`8h`), canal SSE autenticado (`/api/events`), accesos demo desactivables (`ALLOW_DEMO_LOGIN`), SQL parametrizado y transacciones ACID. |
-| **RNF-03** | **Validación Triple** | Validación instantánea en cliente (Zod), validación estricta en middlewares Express (Zod) y barrera final de restricciones `CHECK`, `ENUM` y `FOREIGN KEY` en MySQL 8.0. |
-| **RNF-04** | **Usabilidad y Accesibilidad** | Contrastes WCAG AA/AAA (`> 7.0:1` oscuro y `> 6.1:1` claro), 1 `<h1>` visible por vista, controles accesibles, campos etiquetados y navegación por teclado. |
-| **RNF-05** | **Responsividad** | Cero desbordamiento horizontal (`scrollWidth === innerWidth`) en escritorio (`1440×900`, Navigation Rail lateral) y móvil (`375×812`, Navigation Bar inferior). |
-| **RNF-06** | **Mantenibilidad** | Arquitectura modular en capas (`routes → validators → services → config/realtime`) y tipado estricto TypeScript (`tsc -b`) en React. |
-| **RNF-07** | **Trazabilidad y Calidad** | Suite automatizada `node --test` + `supertest` contra MySQL real (aislable con `DB_NAME`), `scripts/verify-e2e.mjs` (Chromium) y `scripts/smoke-prod.mjs`. |
-| **RNF-08** | **Portabilidad y Despliegue** | Ejecución reproducible en desarrollo (`npm run dev`), producción unificada (`npm run build && npm start`) y contenedores (`Dockerfile` + `docker-compose.yml`). |
+| **RF-10** | El sistema debe exponer `GET /api/auth/config` informando si el acceso demo está habilitado (`demoLoginEnabled`) y la tasa de impuesto vigente (`taxRate`). | Alta |
+| **RF-11** | En `/login`, el usuario debe autenticarse con correo y contraseña (`POST /api/auth/login`) verificados mediante `bcryptjs`, recibiendo un token JWT firmado válido por 8 horas y sus datos de perfil. | Alta |
+| **RF-12** | El sistema debe proteger `POST /api/auth/login` con limitación de tasa por IP y mostrar en la interfaz de `/login` un temporizador de *cooldown* cuando el servidor responda `429 Too Many Requests` con cabecera `Retry-After`. | Alta |
+| **RF-13** | Si `ALLOW_DEMO_LOGIN=true`, `/login` debe ofrecer botones de acceso rápido para los tres roles (`admin`, `waiter`, `kitchen`); si es `false`, debe ocultarlos completamente. | Media |
+| **RF-14** | El sistema debe emitir tickets SSE efímeros de un solo uso mediante `POST /api/auth/sse-ticket` (autenticado con Bearer JWT) para evitar exponer el JWT principal en la URL de `EventSource`. | Alta |
+| **RF-15** | El endpoint `GET /api/events` debe validar el ticket efímero (o Bearer JWT en pruebas) y mantener un flujo SSE con eventos `connected`, `order.created`, `order.status_changed`, `order.item_status_changed`, `table.status_changed` y `menu.updated`. | Alta |
+| **RF-16** | El sistema debe aplicar control de acceso basado en roles (RBAC) tanto en los endpoints de API (`403 Forbidden`) como en las rutas protegidas del frontend, redirigiendo al usuario a su vista autorizada. | Alta |
+
+### Módulo C: Gestión de Mesas y Pedidos en Sala (`RF-17` .. `RF-24`)
+| ID | Requisito Funcional | Prioridad |
+|---|---|---|
+| **RF-17** | En `/orders` (`waiter`, `admin`), el mesero debe visualizar el mapa de mesas agrupado por zona (`Salón Principal`, `Terraza`, `Barra`) con código de color por estado (`available`, `occupied`, `reserved`, `cleaning`). | Alta |
+| **RF-18** | El mesero debe poder cambiar manualmente el estado de una mesa (`PATCH /api/tables/:id/status`) con validación de esquema. | Media |
+| **RF-19** | Al seleccionar una mesa, el constructor de comanda debe permitir agregar platillos disponibles, ajustar cantidades (`1..50`), añadir notas por ítem y notas generales de cliente. | Alta |
+| **RF-20** | El sistema debe calcular en servidor `subtotal`, `tax` (usando `TAX_RATE` configurable, por defecto `0.16`) y `total` dentro de una transacción MySQL ACID, ignorando cualquier precio enviado desde el cliente. | Alta |
+| **RF-21** | Al crear un pedido (`POST /api/orders`), el sistema debe soportar la cabecera `Idempotency-Key` (UUID v4 generado por el cliente) para evitar duplicación de comandas ante reintentos de red. | Alta |
+| **RF-22** | Al crear un pedido, la tabla `restaurant_tables` debe actualizar automáticamente el estado de la mesa a `occupied` y registrar la entrada inicial en `order_status_history`. | Alta |
+| **RF-23** | La vista `/orders` debe listar los pedidos paginados (`GET /api/orders?page=&limit=`) con controles de paginación y filtro por estado. | Media |
+| **RF-24** | Antes de cancelar un pedido (`pending` o `preparing` → `cancelled`), la interfaz debe solicitar confirmación explícita mediante un componente `ConfirmDialog` accesible. | Alta |
+
+### Módulo D: Tablero de Cocina KDS (`RF-25` .. `RF-29`)
+| ID | Requisito Funcional | Prioridad |
+|---|---|---|
+| **RF-25** | En `/kitchen` (`kitchen`, `admin`), el tablero KDS debe consultar `GET /api/orders/kitchen/queue` y organizar los pedidos activos en tres columnas: `Pendientes`, `En Preparación` y `Listos`. | Alta |
+| **RF-26** | El personal de cocina debe poder avanzar el estado de un pedido (`pending` → `preparing` → `ready`) y el mesero/admin marcarlo como entregado (`ready` → `served`), validando transiciones permitidas (`409 Conflict` si es inválida). | Alta |
+| **RF-27** | El personal de cocina debe poder actualizar el estado individual de cada ítem (`queued` → `cooking` → `ready`) mediante `PATCH /api/orders/:id/items/:itemId/status`. | Alta |
+| **RF-28** | El tablero KDS debe animar los cambios de columna de tarjetas usando `GSAP Flip` sin generar desbordamiento horizontal en ningún instante de la transición. | Media |
+| **RF-29** | El KDS debe incluir filtros por estado/prioridad y un conmutador de alertas sonoras (Web Audio API) que emita un tono discreto al recibir un nuevo pedido vía SSE. | Media |
+
+### Módulo E: Panel Administrativo y Auditoría (`RF-30` .. `RF-36`)
+| ID | Requisito Funcional | Prioridad |
+|---|---|---|
+| **RF-30** | En `/admin` (`admin`), el sistema debe mostrar el resumen operativo del día (`GET /api/admin/summary`): ventas servidas hoy, pedidos activos, pedidos servidos, tiempo promedio de servicio y top 5 platillos. | Alta |
+| **RF-31** | El administrador debe poder crear, editar y eliminar categorías (`POST/PUT/DELETE /api/menu/categories`), impidiendo eliminar categorías con platillos asociados (`409 Conflict`). | Alta |
+| **RF-32** | El administrador debe poder crear, editar, alternar disponibilidad (`PATCH /availability`) y eliminar platillos (`POST/PUT/DELETE /api/menu/items`) aceptando precios decimales exactos (ej. `19.99`). | Alta |
+| **RF-33** | El administrador debe poder crear, editar (`PUT /api/tables/:id`) y eliminar (`DELETE /api/tables/:id`) mesas del restaurante, validando unicidad de `table_number` y ausencia de pedidos históricos. | Alta |
+| **RF-34** | El usuario autenticado debe poder consultar el detalle e historial completo de auditoría (`order_status_history`) de cualquier pedido mediante `GET /api/orders/:id`. | Media |
+| **RF-35** | El sistema debe permitir alternar entre modo oscuro (por defecto) y modo claro desde la barra superior, aplicando tokens M3 dinámicos en todas las vistas. | Media |
+| **RF-36** | Al marcar como `served` o `cancelled` el último pedido activo de una mesa, el sistema debe liberar automáticamente la mesa a estado `available` si no quedan otras comandas abiertas. | Alta |
+
+---
+
+## 6. Requisitos No Funcionales Cuantificables (12 RNF)
+
+| ID | Categoría | Requisito No Funcional y Métrica Verificable |
+|---|---|---|
+| **RNF-01** | Rendimiento API | El 95% de las peticiones REST (`GET /api/menu`, `GET /api/orders`, `POST /api/orders`) debe responder en **< 150 ms** en red local con MySQL 8.0. |
+| **RNF-02** | Tiempo Real | La latencia de propagación de eventos SSE (`order.created`, `order.status_changed`) entre servidor y clientes suscritos debe ser **< 300 ms**. |
+| **RNF-03** | Fluidez Gráfica | El *scrubbing* del `<canvas>` en `/` y las transiciones `GSAP Flip` en `/kitchen` deben mantenerse en **60 fps** (presupuesto de cuadro ≤ 16.6 ms) gracias al precargado por lotes de los 753 fotogramas WebP. |
+| **RNF-04** | Accesibilidad (WCAG 2.1 AA) | Todas las pantallas deben presentar exactamente **1 `<h1>` visible**, etiquetas asociadas en todos los controles de formulario, atributo `alt` en todas las imágenes y contraste mínimo **4.5:1** en texto normal. |
+| **RNF-05** | Responsividad | Ninguna ruta (`/`, `/menu`, `/login`, `/orders`, `/kitchen`, `/admin`) debe presentar desbordamiento horizontal (`scrollWidth <= innerWidth`) en `375×812` ni en `1440×900`, incluso durante animaciones de carga o Flip. |
+| **RNF-06** | Seguridad Criptográfica | Todas las contraseñas deben almacenarse con hash **bcryptjs (factor de costo 10)** y los tokens JWT deben firmarse con secreto de al menos 32 caracteres y expiración explícita (`8h`). |
+| **RNF-07** | Endurecimiento HTTP | El servidor debe incorporar cabeceras `Helmet` (`X-Content-Type-Options: nosniff`, `X-Frame-Options`, etc.), ocultar `X-Powered-By` y aplicar *rate limiting* diferenciando rutas generales y de autenticación. |
+| **RNF-08** | Integridad de Datos | Toda creación o transición de pedido debe ejecutarse en transacciones MySQL `InnoDB` con bloqueo/validación de estado (`ROLLBACK` automático ante error) y soporte de `Idempotency-Key`. |
+| **RNF-09** | Portabilidad | El sistema completo debe poder levantarse con un único comando (`docker compose up --build`) sin dependencias externas de CDN para fuentes de íconos, imágenes WebP o videos MP4. |
+| **RNF-10** | Mantenibilidad | Arquitectura separada en capas (`routes` → `validators` → `services` → `db`), tipado estricto TypeScript en frontend y cobertura de pruebas automatizadas (`npm test`, `qa:e2e`, `qa:smoke`). |
+| **RNF-11** | Observabilidad | Cada cambio de estado de pedido debe quedar registrado en `order_status_history` con `from_status`, `to_status`, `changed_by`, `note` y marca temporal UTC/local. |
+| **RNF-12** | Disponibilidad y Recuperación | El cliente SSE debe reconectarse automáticamente ante cortes de red solicitando un nuevo ticket efímero y sincronizando el estado vigente desde la API REST. |

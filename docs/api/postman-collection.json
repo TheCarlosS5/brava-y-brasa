@@ -1,156 +1,180 @@
 {
   "info": {
-    "name": "Brava & Brasa — API Restaurante (ADSO)",
-    "description": "Colección REST para probar Autenticación JWT, Menú, Mesas, Comandas, Cocina KDS y Administración.",
+    "_postman_id": "b7a8c9d0-2026-1207-adso-340779900001",
+    "name": "Brava & Brasa — API REST & SSE v2.0 (27 Endpoints)",
+    "description": "Colección oficial de los 27 endpoints (26 REST + 1 SSE) de Brava & Brasa v2.0. Autor: Carlos Stiven Gutiérrez Ramírez (@TheCarlosS5) — Ficha 3407799.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:4000/api" },
-    { "key": "token", "value": "" }
+    { "key": "token", "value": "" },
+    { "key": "sseTicket", "value": "" },
+    { "key": "idempotencyKey", "value": "" },
+    { "key": "categoryId", "value": "1" },
+    { "key": "menuItemId", "value": "1" },
+    { "key": "tableId", "value": "3" },
+    { "key": "orderId", "value": "1" },
+    { "key": "orderItemId", "value": "1" }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {",
+          "  const r = Math.random() * 16 | 0;",
+          "  const v = c === 'x' ? r : (r & 0x3 | 0x8);",
+          "  return v.toString(16);",
+          "});",
+          "pm.collectionVariables.set('idempotencyKey', uuid);"
+        ]
+      }
+    }
   ],
   "item": [
     {
-      "name": "Salud",
+      "name": "1. Infraestructura y Tiempo Real (2)",
       "item": [
         {
-          "name": "Health Check MySQL",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/health"
-          }
+          "name": "01. Healthcheck MySQL",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK y DB conectada', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.ok).to.eql(true); pm.expect(j.db).to.eql('connected'); });"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        },
+        {
+          "name": "02. Canal SSE en Tiempo Real",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('SSE conectado o 401 sin ticket', () => { pm.expect([200, 401]).to.include(pm.response.code); });"] } }],
+          "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/events?ticket={{sseTicket}}", "host": ["{{baseUrl}}"], "path": ["events"], "query": [{ "key": "ticket", "value": "{{sseTicket}}" }] } }
         }
       ]
     },
     {
-      "name": "Autenticacion",
+      "name": "2. Autenticación y Configuración (4)",
       "item": [
         {
-          "name": "Login Admin (guarda token)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const data = pm.response.json();",
-                  "if (data.token) { pm.collectionVariables.set('token', data.token); }"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "name": "03. Configuración Pública (demoLogin & taxRate)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK con taxRate', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.taxRate).to.be.a('number'); });"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/auth/config" }
+        },
+        {
+          "name": "04. Login Staff (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Login 200 y guarda token', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.expect(j.ok).to.eql(true); pm.collectionVariables.set('token', j.data.token); });"] } }],
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@restaurante.local\",\n  \"password\": \"123456\"\n}"
-            },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@restaurante.local\",\n  \"password\": \"123456\"\n}" },
             "url": "{{baseUrl}}/auth/login"
           }
         },
         {
-          "name": "Login Mesero (guarda token)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const data = pm.response.json();",
-                  "if (data.token) { pm.collectionVariables.set('token', data.token); }"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"mesero@restaurante.local\",\n  \"password\": \"123456\"\n}"
-            },
-            "url": "{{baseUrl}}/auth/login"
-          }
-        },
-        {
-          "name": "Login Cocina (guarda token)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const data = pm.response.json();",
-                  "if (data.token) { pm.collectionVariables.set('token', data.token); }"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"cocina@restaurante.local\",\n  \"password\": \"123456\"\n}"
-            },
-            "url": "{{baseUrl}}/auth/login"
-          }
-        },
-        {
-          "name": "Perfil Actual (/auth/me)",
+          "name": "05. Perfil Propio (/auth/me)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK con perfil', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.email).to.be.a('string'); });"] } }],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
             "url": "{{baseUrl}}/auth/me"
           }
+        },
+        {
+          "name": "06. Emitir Ticket SSE Efímero",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK y guarda sseTicket', () => { pm.response.to.have.status(200); const j = pm.response.json(); pm.collectionVariables.set('sseTicket', j.data.ticket); });"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/auth/sse-ticket"
+          }
         }
       ]
     },
     {
-      "name": "Menu y Categorias",
+      "name": "3. Menú y Categorías (9)",
       "item": [
         {
-          "name": "Listar Categorias",
+          "name": "07. Listar Categorías",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK 6 categorías', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.length).to.be.at.least(6); });"] } }],
           "request": { "method": "GET", "url": "{{baseUrl}}/menu/categories" }
         },
         {
-          "name": "Listar Menu Completo",
+          "name": "08. Listar Platillos (Filtros)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK catálogo', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.length).to.be.at.least(18); });"] } }],
           "request": { "method": "GET", "url": "{{baseUrl}}/menu" }
         },
         {
-          "name": "Alternar Disponibilidad de Platillo",
+          "name": "09. Crear Categoría (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201 Created', () => { pm.response.to.have.status(201); pm.collectionVariables.set('categoryId', pm.response.json().data.id); });"] } }],
           "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"is_available\": false\n}" },
-            "url": "{{baseUrl}}/menu/1/availability"
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Especiales Temporada\",\n  \"slug\": \"especiales-temporada\",\n  \"description\": \"Edición limitada de estación\",\n  \"displayOrder\": 7\n}" },
+            "url": "{{baseUrl}}/menu/categories"
           }
         },
         {
-          "name": "Crear Platillo (Admin)",
+          "name": "10. Actualizar Categoría (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Especiales Chef\",\n  \"slug\": \"especiales-chef\",\n  \"description\": \"Actualizada por API\",\n  \"displayOrder\": 7,\n  \"isActive\": true\n}" },
+            "url": "{{baseUrl}}/menu/categories/{{categoryId}}"
+          }
+        },
+        {
+          "name": "11. Eliminar Categoría (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/menu/categories/{{categoryId}}"
+          }
+        },
+        {
+          "name": "12. Crear Platillo (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201 Created y guarda menuItemId', () => { pm.response.to.have.status(201); pm.collectionVariables.set('menuItemId', pm.response.json().data.id); });"] } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"category_id\": 1,\n  \"name\": \"Pizza Caprese Especial\",\n  \"description\": \"Tomate heirloom, burrata fresca y pesto de albahaca.\",\n  \"price\": 19.0,\n  \"prep_time_minutes\": 14,\n  \"is_available\": true,\n  \"is_featured\": false,\n  \"video_key\": \"pizza\"\n}"
-            },
-            "url": "{{baseUrl}}/menu"
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"categoryId\": 1,\n  \"name\": \"Pizza Postman 19.99\",\n  \"description\": \"Prueba de precio decimal exacto\",\n  \"price\": 19.99,\n  \"prepTimeMinutes\": 14,\n  \"isAvailable\": true,\n  \"isFeatured\": false\n}" },
+            "url": "{{baseUrl}}/menu/items"
+          }
+        },
+        {
+          "name": "13. Actualizar Platillo (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"categoryId\": 1,\n  \"name\": \"Pizza Postman Editada\",\n  \"description\": \"Descripción actualizada\",\n  \"price\": 21.50,\n  \"prepTimeMinutes\": 15,\n  \"isAvailable\": true,\n  \"isFeatured\": false\n}" },
+            "url": "{{baseUrl}}/menu/items/{{menuItemId}}"
+          }
+        },
+        {
+          "name": "14. Alternar Disponibilidad Platillo",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"isAvailable\": false\n}" },
+            "url": "{{baseUrl}}/menu/items/{{menuItemId}}/availability"
+          }
+        },
+        {
+          "name": "15. Eliminar Platillo (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/menu/items/{{menuItemId}}"
           }
         }
       ]
     },
     {
-      "name": "Mesas y Pedidos",
+      "name": "4. Mesas del Restaurante (5)",
       "item": [
         {
-          "name": "Listar Mesas",
+          "name": "16. Listar Mesas",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
@@ -158,34 +182,61 @@
           }
         },
         {
-          "name": "Cambiar Estado de Mesa",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"status\": \"reserved\"\n}" },
-            "url": "{{baseUrl}}/tables/3/status"
-          }
-        },
-        {
-          "name": "Crear Comanda (Mesero/Admin)",
+          "name": "17. Crear Mesa (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201 Created y guarda tableId', () => { pm.response.to.have.status(201); pm.collectionVariables.set('tableId', pm.response.json().data.id); });"] } }],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"table_id\": 3,\n  \"customer_notes\": \"Servir entrada primero\",\n  \"items\": [\n    { \"menu_item_id\": 1, \"quantity\": 1, \"notes\": \"Bien horneada\" },\n    { \"menu_item_id\": 13, \"quantity\": 2 }\n  ]\n}"
-            },
-            "url": "{{baseUrl}}/orders"
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"tableNumber\": \"T-99\",\n  \"capacity\": 4,\n  \"zone\": \"Terraza\"\n}" },
+            "url": "{{baseUrl}}/tables"
           }
         },
         {
-          "name": "Cola Activa Cocina KDS",
+          "name": "18. Editar Mesa (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"tableNumber\": \"T-99\",\n  \"capacity\": 6,\n  \"zone\": \"Salón Principal\"\n}" },
+            "url": "{{baseUrl}}/tables/{{tableId}}"
+          }
+        },
+        {
+          "name": "19. Cambiar Estado de Mesa",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"reserved\"\n}" },
+            "url": "{{baseUrl}}/tables/{{tableId}}/status"
+          }
+        },
+        {
+          "name": "20. Eliminar Mesa (Admin)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/tables/{{tableId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Pedidos y Cocina KDS (6)",
+      "item": [
+        {
+          "name": "21. Listar Pedidos Paginados",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK paginado', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/orders?page=1&limit=10", "host": ["{{baseUrl}}"], "path": ["orders"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "10" }] }
+          }
+        },
+        {
+          "name": "22. Cola Activa Cocina (KDS)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK cola KDS', () => pm.response.to.have.status(200));"] } }],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
@@ -193,36 +244,56 @@
           }
         },
         {
-          "name": "Avanzar Estado de Comanda",
+          "name": "23. Detalle e Historial de Pedido",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK con historial', () => { pm.response.to.have.status(200); const j = pm.response.json(); if (j.data.items && j.data.items[0]) pm.collectionVariables.set('orderItemId', j.data.items[0].id); });"] } }],
           "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"status\": \"preparing\",\n  \"note\": \"Entro a estacion caliente\"\n}" },
-            "url": "{{baseUrl}}/orders/1/status"
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/orders/{{orderId}}"
           }
         },
         {
-          "name": "Avanzar Estado de Platillo en KDS",
+          "name": "24. Crear Pedido (ACID + Idempotency-Key)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201 Created y guarda orderId', () => { pm.expect([200, 201]).to.include(pm.response.code); pm.collectionVariables.set('orderId', pm.response.json().data.id); });"] } }],
           "request": {
-            "method": "PATCH",
+            "method": "POST",
             "header": [
               { "key": "Authorization", "value": "Bearer {{token}}" },
-              { "key": "Content-Type", "value": "application/json" }
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"item_status\": \"ready\"\n}" },
-            "url": "{{baseUrl}}/orders/1/items/1/status"
+            "body": { "mode": "raw", "raw": "{\n  \"tableId\": 3,\n  \"customerNotes\": \"Pedido Postman v2.0\",\n  \"items\": [\n    { \"menuItemId\": 1, \"quantity\": 1, \"notes\": \"Bien horneada\" },\n    { \"menuItemId\": 13, \"quantity\": 1 }\n  ]\n}" },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "25. Cambiar Estado de Pedido",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"preparing\",\n  \"note\": \"Iniciado desde Postman\"\n}" },
+            "url": "{{baseUrl}}/orders/{{orderId}}/status"
+          }
+        },
+        {
+          "name": "26. Cambiar Estado de Ítem de Pedido",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"itemStatus\": \"cooking\"\n}" },
+            "url": "{{baseUrl}}/orders/{{orderId}}/items/{{orderItemId}}/status"
           }
         }
       ]
     },
     {
-      "name": "Administracion",
+      "name": "6. Administración (1)",
       "item": [
         {
-          "name": "Resumen KPI y Auditoria (Admin)",
+          "name": "27. Resumen Operativo y KPIs (/admin/summary)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK con KPIs', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data).to.have.property('todaySales'); });"] } }],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],

@@ -1,170 +1,218 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Prototipo Baja Fidelidad (Sprint 1) — Brava &amp; Brasa</title>
-    <style>
-      :root {
-        --bg: #110f0c;
-        --panel: #1b1712;
-        --card: #241f18;
-        --border: #3c3429;
-        --accent: #e2b574;
-        --ok: #9dd49c;
-        --warn: #f0b36a;
-        --text: #f5efe6;
-        --muted: #b8ad9f;
-      }
-      * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-        background: var(--bg);
-        color: var(--text);
-        line-height: 1.45;
-      }
-      header {
-        padding: 20px 24px;
-        border-bottom: 1px solid var(--border);
-        background: var(--panel);
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-      }
-      h1 { margin: 0; font-size: 1.25rem; }
-      .meta { color: var(--muted); font-size: 0.86rem; }
-      .tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 24px; border-bottom: 1px solid var(--border); }
-      .tab {
-        padding: 8px 14px;
-        border-radius: 999px;
-        border: 1px solid var(--border);
-        background: var(--card);
-        color: var(--text);
-        cursor: pointer;
-        font-weight: 600;
-      }
-      .tab.active { background: var(--accent); color: #1a1207; border-color: var(--accent); }
-      main { max-width: 1120px; margin: 24px auto; padding: 0 24px 48px; }
-      .wire-frame {
-        border: 2px dashed var(--border);
-        border-radius: 16px;
-        background: var(--panel);
-        padding: 20px;
-      }
-      .wire-row { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-      .wire-box {
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        background: var(--card);
-        padding: 14px;
-      }
-      .tag {
-        display: inline-block;
-        padding: 2px 8px;
-        border-radius: 999px;
-        font-size: 0.74rem;
-        font-weight: 700;
-        background: rgba(226, 181, 116, 0.18);
-        color: var(--accent);
-      }
-      .hidden { display: none; }
-      .notes { margin-top: 16px; padding: 14px; border-left: 3px solid var(--accent); background: rgba(226, 181, 116, 0.08); }
-    </style>
-  </head>
-  <body>
-    <header>
-      <div>
-        <h1>Prototipo Navegable Sprint 1 — Brava &amp; Brasa (ADSO #5)</h1>
-        <div class="meta">Boceto estructural asistido por IA · Paleta M3 Expressive extraída de videos locales · 5 vistas base</div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brava &amp; Brasa — Prototipo Wireframe Interactivo (6 Vistas)</title>
+  <style>
+    :root {
+      --bg: #12100e;
+      --surface: #1d1a16;
+      --surface-2: #27231e;
+      --border: #3a342c;
+      --text: #f5efe6;
+      --muted: #b8ae9f;
+      --accent: #e07a3f;
+      --ok: #4caf50;
+      --warn: #ffb74d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+    }
+    .brand { font-weight: 700; letter-spacing: 0.04em; color: var(--accent); }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    nav button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    nav button.active {
+      background: var(--accent);
+      color: #12100e;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    main { max-width: 1120px; margin: 24px auto; padding: 0 20px; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .wire-box {
+      border: 1px dashed var(--border);
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .btn {
+      display: inline-block;
+      padding: 9px 16px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #12100e;
+      font-weight: 600;
+      border: none;
+      margin-top: 8px;
+    }
+    .field {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      margin-top: 6px;
+    }
+    footer {
+      max-width: 1120px;
+      margin: 32px auto;
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">BRAVA &amp; BRASA — Wireframe v2.0 (6 Vistas)</div>
+    <nav aria-label="Vistas del prototipo">
+      <button type="button" class="active" data-target="view-home">1. Showcase (/)</button>
+      <button type="button" data-target="view-menu">2. Carta (/menu)</button>
+      <button type="button" data-target="view-login">3. Login (/login)</button>
+      <button type="button" data-target="view-orders">4. Sala (/orders)</button>
+      <button type="button" data-target="view-kitchen">5. Cocina KDS (/kitchen)</button>
+      <button type="button" data-target="view-admin">6. Admin (/admin)</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="view-home" class="view active">
+      <div class="wire-box">
+        <span class="pill">01 / 06 — 06 / 06 · 753 fotogramas WebP · GSAP ScrollTrigger</span>
+        <h1>Showcase Cinematográfico Interactivo</h1>
+        <p>Etapa dividida alternante (<code>.is-right</code>) con lienzo <code>&lt;canvas&gt;</code> de alta resolución, pestañas por capítulo y soporte <code>prefers-reduced-motion</code>.</p>
+        <div class="grid-3">
+          <div class="wire-box">01 Entradas &amp; Tapas</div>
+          <div class="wire-box">02 Pizzas Artesanales</div>
+          <div class="wire-box">03 Pastas Frescas</div>
+          <div class="wire-box">04 Burgers de Autor</div>
+          <div class="wire-box">05 Postres &amp; Dulce</div>
+          <div class="wire-box">06 Bebidas &amp; Coctelería</div>
+        </div>
       </div>
-      <span class="tag">Entregable Semana 1</span>
-    </header>
+    </section>
 
-    <div class="tabs" role="tablist">
-      <button class="tab active" onclick="showTab('hero', this)">1. Intro Hero</button>
-      <button class="tab" onclick="showTab('menu', this)">2. Menú Digital</button>
-      <button class="tab" onclick="showTab('orders', this)">3. Mesas y Pedidos</button>
-      <button class="tab" onclick="showTab('kitchen', this)">4. Cocina (KDS)</button>
-      <button class="tab" onclick="showTab('admin', this)">5. Administración</button>
-    </div>
-
-    <main>
-      <section id="view-hero" class="wire-frame">
-        <span class="tag">Ruta /</span>
-        <h2>Intro Comercial Scroll-Video (Canvas + GSAP ScrollTrigger)</h2>
-        <div class="wire-box" style="min-height: 220px; display: flex; flex-direction: column; justify-content: space-between;">
-          <div><strong>[Barra fija superior]</strong> Marca BB · Inicio · Menú · Pedidos · Cocina · Admin · Acceso Staff</div>
-          <div style="text-align: center; padding: 24px 0;">
-            <strong>[LIENZO VIDEO 100% PANTALLA]</strong><br />
-            Capítulos secuenciales por scroll: 01 Entrada → 02 Pizza → 03 Pasta → 04 Burger → 05 Volcán → 06 Bebida
-          </div>
-          <div><strong>[Indicador inferior]</strong> Píldoras de salto directo + Contador de fotogramas + CTA "Explorar Carta"</div>
+    <section id="view-menu" class="view">
+      <div class="wire-box">
+        <span class="pill">6 Categorías · 18 Platillos WebP + Clips MP4</span>
+        <h1>Carta Digital Interactiva &amp; Quick-View</h1>
+        <p>Buscador en tiempo real, filtros por categoría y modal <code>role="dialog"</code> con reproducción MP4 silenciosa.</p>
+        <div class="grid-3">
+          <div class="wire-box"><strong>Burrata Brava</strong><br/>$14.50 · Destacado<br/><span class="btn">Vista rápida</span></div>
+          <div class="wire-box"><strong>Margherita Di Bufala</strong><br/>$16.50 · Destacado<br/><span class="btn">Vista rápida</span></div>
+          <div class="wire-box"><strong>Tagliatelle Alfredo</strong><br/>$19.50 · Destacado<br/><span class="btn">Vista rápida</span></div>
         </div>
-        <div class="notes">Decisión UX Sprint 1: soporte explícito para <code>prefers-reduced-motion</code> y salto directo por pestañas sin atrapar el scroll.</div>
-      </section>
+      </div>
+    </section>
 
-      <section id="view-menu" class="wire-frame hidden">
-        <span class="tag">Ruta /menu</span>
-        <h2>Menú Digital Público + Disponibilidad Operativa</h2>
-        <div class="wire-box" style="margin-bottom: 14px;">[Buscador por texto] + [Chips: Todos | Entradas | Pizzas | Pastas | Burgers | Postres | Bebidas]</div>
-        <div class="wire-row">
-          <div class="wire-box"><strong>Platillo #1</strong><br />[Portada WebP + Video Hover]<br />Precio + Tiempo prep + Botón Ordenar / Switch Agotado</div>
-          <div class="wire-box"><strong>Platillo #2</strong><br />[Portada WebP + Video Hover]<br />Precio + Tiempo prep + Botón Ordenar</div>
-          <div class="wire-box"><strong>Platillo #3</strong><br />[Portada WebP + Video Hover]<br />Badge "Agotado" bloquea compra</div>
-        </div>
-        <div class="notes">Decisión UX Sprint 1: cálculo real de disponibilidad desde MySQL; personal de cocina/admin puede agotar un platillo en 1 clic.</div>
-      </section>
+    <section id="view-login" class="view">
+      <div class="wire-box" style="max-width: 480px; margin: 0 auto;">
+        <span class="pill">POST /api/auth/login · Rate Limit 429 Cooldown</span>
+        <h1>Acceso Operativo Staff</h1>
+        <label>Correo electrónico<input class="field" type="email" value="admin@restaurante.local" readonly /></label>
+        <br/><br/>
+        <label>Contraseña<input class="field" type="password" value="123456" readonly /></label>
+        <p style="color: var(--muted); font-size: 0.85rem;">Botones demo visibles únicamente si <code>ALLOW_DEMO_LOGIN=true</code>. Temporizador automático ante HTTP 429.</p>
+        <button class="btn" type="button">Entrar al sistema</button>
+      </div>
+    </section>
 
-      <section id="view-orders" class="wire-frame hidden">
-        <span class="tag">Ruta /orders (Mesero / Admin)</span>
-        <h2>Mapa de Mesas + Constructor de Comanda</h2>
-        <div class="wire-row">
+    <section id="view-orders" class="view">
+      <div class="wire-box">
+        <span class="pill">RBAC: waiter, admin · Idempotency-Key + TAX_RATE</span>
+        <h1>Gestión de Mesas y Toma de Pedidos</h1>
+        <div class="grid-2">
           <div class="wire-box">
-            <strong>Columna Izquierda: Mapa de Mesas por Zona</strong><br />
-            [Salón Principal] [Terraza] [Barra]<br />
-            Estados: Disponible · Ocupada · Reservada · Limpieza (bloqueada para nuevas órdenes)<br />
-            Lista de comandas activas con botón "Marcar Servido" / "Cancelar"
+            <h3>Mapa de Mesas (10)</h3>
+            <p>Salón Principal (M-01..M-05) · Terraza (T-01..T-03) · Barra (B-01..B-02)</p>
           </div>
           <div class="wire-box">
-            <strong>Columna Derecha: Constructor Sticky</strong><br />
-            Mesa seleccionada · Buscador rápido + Miniaturas<br />
-            Cantidades + Notas especiales por platillo<br />
-            Subtotal + IVA (calculado en servidor) → [Enviar comanda a Cocina]
+            <h3>Constructor de Comanda + Paginación</h3>
+            <p>Cálculo en vivo con <code>TAX_RATE</code>, envío idempotente y <code>ConfirmDialog</code> para cancelaciones.</p>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section id="view-kitchen" class="wire-frame hidden">
-        <span class="tag">Ruta /kitchen (Cocina / Admin)</span>
-        <h2>Tablero Kanban KDS en Tiempo Real (SSE)</h2>
-        <div class="wire-row">
-          <div class="wire-box"><strong>Pendientes</strong><br />[Ticket #ID · Mesa]<br />Cronómetro tabular + Meta min<br />Ítems tocables: En cola → Cocinando</div>
-          <div class="wire-box"><strong>En preparación</strong><br />[Barra progreso por ítem %]<br />Alerta visual si excede meta<br />Transición animada con GSAP Flip</div>
-          <div class="wire-box"><strong>Listos en pase</strong><br />Promoción automática cuando todos los ítems están listos + Alerta sonora Web Audio</div>
+    <section id="view-kitchen" class="view">
+      <div class="wire-box">
+        <span class="pill">RBAC: kitchen, admin · GSAP Flip + WebAudio + SSE</span>
+        <h1>Tablero KDS de Cocina en Tiempo Real</h1>
+        <div class="grid-3">
+          <div class="wire-box"><strong>Pendientes</strong><br/>Comanda #1 · M-01<br/><span class="btn">Iniciar preparación</span></div>
+          <div class="wire-box"><strong>En Preparación</strong><br/>Comanda #2 · M-02<br/><span class="btn">Marcar listo</span></div>
+          <div class="wire-box"><strong>Listos</strong><br/>Comanda #3 · T-01<br/><span class="pill">Esperando mesero</span></div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section id="view-admin" class="wire-frame hidden">
-        <span class="tag">Ruta /admin (Administrador)</span>
-        <h2>KPIs, Catálogo (Platillos/Categorías), Mesas y Auditoría</h2>
-        <div class="wire-row">
-          <div class="wire-box"><strong>Resumen y Auditoría</strong><br />Ventas hoy · Órdenes activas · Ticket promedio · Tiempo medio cocina<br />Top 5 platillos + Historial `order_status_history`</div>
-          <div class="wire-box"><strong>Gestión Menú y Categorías</strong><br />CRUD completo platillos (portada local WebP) + CRUD categorías (crear, editar, ocultar, eliminar)</div>
-          <div class="wire-box"><strong>Gestión de Mesas</strong><br />Alta/edición/eliminación segura + alternar Limpieza ↔ Disponible</div>
+    <section id="view-admin" class="view">
+      <div class="wire-box">
+        <span class="pill">RBAC: admin · KPIs + CRUD + Tema Oscuro/Claro M3</span>
+        <h1>Panel Administrativo</h1>
+        <div class="grid-3">
+          <div class="wire-box"><strong>Ventas servidas hoy</strong><br/>$101.50</div>
+          <div class="wire-box"><strong>Pedidos activos</strong><br/>3</div>
+          <div class="wire-box"><strong>CRUD Completo</strong><br/>Categorías, Platillos (19.99) y Mesas (PUT)</div>
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
+  </main>
 
-    <script>
-      function showTab(id, btn) {
-        document.querySelectorAll('.wire-frame').forEach((el) => el.classList.add('hidden'));
-        document.querySelectorAll('.tab').forEach((el) => el.classList.remove('active'));
-        document.getElementById('view-' + id).classList.remove('hidden');
+  <footer>
+    Autor: Carlos Stiven Gutiérrez Ramírez (@TheCarlosS5) · ADSO SENA · Ficha 3407799 · Diciembre de 2026
+  </footer>
+
+  <script>
+    const buttons = document.querySelectorAll('nav button');
+    const views = document.querySelectorAll('.view');
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        buttons.forEach((b) => b.classList.remove('active'));
+        views.forEach((v) => v.classList.remove('active'));
         btn.classList.add('active');
-      }
-    </script>
-  </body>
+        document.getElementById(btn.dataset.target).classList.add('active');
+      });
+    });
+  </script>
+</body>
 </html>

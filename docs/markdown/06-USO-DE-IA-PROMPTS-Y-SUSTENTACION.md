@@ -1,96 +1,47 @@
-# 06. Uso Responsable de Inteligencia Artificial, Bitácora de Prompts y Guía de Sustentación
+# 06 — Uso de IA, Bitácora de Prompts y Guion de Sustentación (v2.0)
 
-Este documento cumple con las **Secciones 6, 7 y 8** establecidas por el instructor ADSO: evidenciar cómo la Inteligencia Artificial acompañó el ciclo de desarrollo con enfoque en **generación de interfaces y validaciones**, mantener transparencia sobre los *prompts* clave, documentar el flujo Git en equipo y preparar al equipo para **modificaciones en vivo durante la sustentación**.
-
----
-
-## 1. Cumplimiento de las 7 Reglas de Trabajo con IA
-
-| Regla del Instructor | Cómo se cumplió en el proyecto *Brava & Brasa* |
-|---|---|
-| **1. Todo código generado con IA debe ser revisado y explicado por el aprendiz.** | Cada capa (`schema.sql`, `orders.service.js`, `schemas.js`, `ShowcasePage.tsx`) cuenta con estructura modular comentada, tipado estricto TypeScript y explicación detallada en [03-ARQUITECTURA-BD-Y-UML.md](./03-ARQUITECTURA-BD-Y-UML.md). |
-| **2. Mantener repositorio GitHub del equipo.** | Proyecto organizado en monorepo limpio (`database/`, `server/`, `client/`, `docs/`, `scripts/`, `PROGRESO.md`). *(El equipo debe crear los commits por rama/autor y publicar el enlace remoto en GitHub antes de entregar.)* |
-| **3. Documentar los prompts más importantes.** | Registrados en la Sección 3 de este documento junto con las decisiones técnicas resultantes. |
-| **4. No entregar código que el equipo no pueda explicar.** | Se incluye guía de defensa por archivo y mecanismo ACID/SSE/Zod en la Sección 4. |
-| **5. Participación demostrable de cada integrante.** | Distribución sugerida en [02-HISTORIAS-DE-USUARIO-Y-SCRUM.md](./02-HISTORIAS-DE-USUARIO-Y-SCRUM.md) y plantilla de registro individual de revisiones/commits en la Sección 6. |
-| **6. La aplicación debe tener pruebas funcionales.** | Verificado con `npm test`, `npm run build`, `npm run qa:e2e` ([scripts/verify-e2e.mjs](../../scripts/verify-e2e.mjs)) y `npm run qa:smoke` ([scripts/smoke-prod.mjs](../../scripts/smoke-prod.mjs)) documentados en [05-PLAN-DE-PRUEBAS-Y-CALIDAD.md](./05-PLAN-DE-PRUEBAS-Y-CALIDAD.md). |
-| **7. La sustentación incluye modificaciones en vivo.** | Documentados 5 ejercicios concretos de modificación rápida en vivo en la Sección 5. |
+**Autor / Aprendiz:** Carlos Stiven Gutiérrez Ramírez (`@TheCarlosS5`)  
+**Programa:** Tecnología en Análisis y Desarrollo de Software (ADSO) — SENA  
+**Ficha:** `3407799`  
+**Fecha:** Diciembre de 2026 (`2026-12`)  
+**Repositorio GitHub:** `https://github.com/TheCarlosS5/brava-y-brasa`
 
 ---
 
-## 2. Mapa de Herramientas Utilizadas en el Ciclo
+## 1. Declaración Ética y Metodología de Ingeniería Asistida por IA
 
-- **Análisis e Ideación / Código y Documentación (Gemini / Antigravity / ChatGPT):** levantamiento de requisitos, diseño relacional MySQL, arquitectura Express + transacciones ACID, generación de interfaz React M3 Expressive, esquemas de validación Zod, pruebas automatizadas y documentación técnica.
-- **Análisis Multimedia Local (`FFmpeg 9.1` + `Python 3.12 / Pillow`):** inspección de los videos comerciales en `videos/`, extracción de **897 fotogramas WebP** (**753 curados** en 6 capítulos Hero), **18 portadas locales (`1280px`)** y **18 clips `720p`** (`client/public/media/`).
-- **Validación de API REST (Postman + `supertest`):** colección exportada en [docs/api/postman-collection.json](../api/postman-collection.json) y pruebas automatizadas en [api.test.js](../../server/src/tests/api.test.js).
-- **Control de Calidad Visual (Playwright + Chromium):** verificación responsiva desktop/móvil, *scroll-scrub* en `<canvas>` y revisión estructural DOM.
-- **Asistencia en Editor y Versionamiento (GitHub Copilot / GitHub):** autocompletado puntual en editor y flujo colaborativo por *Pull Requests*.
+El desarrollo de **Brava & Brasa v2.0** empleó herramientas de Inteligencia Artificial Generativa bajo un enfoque de **co-ingeniería supervisada**, donde el aprendiz **Carlos Stiven Gutiérrez Ramírez** mantuvo el control arquitectónico, la revisión línea por línea de cada Pull Request y la validación empírica mediante pruebas automatizadas (`npm test`, `qa:e2e`, `qa:smoke`).
 
----
-
-## 3. Catálogo de Prompts Clave Utilizados (Resumen Trazable)
-
-> En cumplimiento del foco IA del Proyecto #5 (**generación de interfaces y validaciones**), se documentan los prompts orientadores más relevantes y la verificación humana realizada sobre su salida.
-
-### Prompt 1 — Inspección de videos, extracción de fotogramas y paleta M3 Expressive
-- **Intención:** derivar una paleta Material Design 3 Expressive directamente de los videos comerciales locales y preparar los fotogramas para scroll interactivo con GSAP y previews locales de platillos.
-- **Prompt resumido:** *"Revisa los videos comerciales MP4 generados, extrae sus fotogramas en WebP optimizados para scroll en canvas con GSAP ScrollTrigger más portadas y clips locales organizados para el menú, selecciona una paleta M3 Expressive oscura con tokens WCAG."*
-- **Validación y ajuste humano/técnico:** se comprobaron los ratios de contraste (`17.10:1` superficie oscura, `9.31:1` primario `#E2B574`, `6.13:1+` modo claro), se configuró `ScrollTrigger` compatible con `prefers-reduced-motion` (`scrub: true`), y se amplió finalmente a **6 capítulos (`+=3000`, `753` fotogramas curados de `897` totales)** más **18 portadas WebP y 18 clips `720p`**.
-
-### Prompt 2 — Esquema MySQL 8.0, transacciones ACID y seguridad
-- **Intención:** asegurar integridad de datos entre salón y cocina sin depender de cálculos en el navegador ni exposiciones indebidas.
-- **Prompt resumido:** *"Diseña el esquema MySQL 8.0 (InnoDB) para menú, mesas, pedidos, ítems e historial de estados, junto con validadores Zod en Node.js/Express, SSE autenticado por JWT y transacciones ACID que calculen subtotal, IVA 16% y total exclusivamente en servidor."*
-- **Validación y ajuste humano/técnico:** se corrigió la precisión decimal flotante de `price` en Zod (`19.99 * 100 === 1998.9999...` resuelta mediante tolerancia epsilon), se extendió la guardia de órdenes activas también a `PUT /api/tables/:id`, y se exigió JWT en `/api/events` más control de accesos demo (`ALLOW_DEMO_LOGIN`).
-
-### Prompt 3 — Módulos operativos responsivos y tiempo real SSE
-- **Intención:** construir los 4 módulos (`Menú`, `Pedidos`, `Cocina KDS`, `Administración`) con actualización en vivo, CRUD completo y adaptados a móvil (`375px`).
-- **Prompt resumido:** *"Genera los 4 módulos operativos en React + TypeScript conectados por SSE (`/api/events?token=`), tablero KDS con cronómetro y GSAP Flip, CRUD de platillos/categorías/mesas en Admin y Navigation Rail / Bar."*
-- **Validación y ajuste humano/técnico:** las auditorías en Chromium detectaron desbordamiento horizontal temporal en la transición `Flip` de `/kitchen` y al cargar `/login` en móvil; se corrigió con `overflow-x: clip` en `html`, `.app-main` y el tablero Kanban, además de `minmax(min(100%, 300px), 1fr)` en Login y controles de edición/eliminación de categorías en Admin.
-
-### Prompt 4 — Pruebas integrales y documentación ADSO
-- **Intención:** consolidar evidencias reproducibles y toda la documentación exigida para sustentación SENA.
-- **Prompt resumido:** *"Implementa pruebas automáticas de API y navegador cubriendo RBAC, validaciones Zod, estado de mesas, KDS y accesibilidad DOM, y documenta especificación, SCRUM, MER, UML, API REST, Postman y guía de sustentación."*
+Principios aplicados:
+1. **Validación Empírica Obligatoria:** Ningún código o afirmación generada por IA se integró sin pasar pruebas contra MySQL 8.0 real y navegador headless Chromium.
+2. **Transparencia de Autoría:** Todos los artefactos, commits y PRs (#1 a #9) están trazados en `https://github.com/TheCarlosS5/brava-y-brasa`.
+3. **Privacidad de Datos:** No se enviaron secretos (`.env`, `JWT_SECRET`, credenciales de producción) en prompts.
 
 ---
 
-## 4. Puntos Clave para Explicar en la Sustentación Técnica
+## 2. Bitácora de Prompts y Evolución por Pull Requests (`PR #1` .. `PR #9`)
 
-1. **¿Por qué no calculan el total en React?** React muestra una vista previa informativa, pero `orders.service.js` (`createOrder`) consulta los precios directamente en `menu_items` dentro de una transacción `withTransaction` (`BEGIN ... COMMIT / ROLLBACK`), evitando manipulación de precios desde el cliente.
-2. **¿Cómo evitan vender un plato agotado o pedir en una mesa en limpieza?** `createOrder` verifica `table.status === 'cleaning'` (responde `409`) y `dbItem.is_available` (responde `400`). Además, `restaurant_tables` tiene bloqueo `FOR UPDATE` mientras dura la transacción.
-3. **¿Cómo funciona Cocina en Tiempo Real?** Cuando `createOrder`, `updateOrderStatus` o `updateOrderItemStatus` hace `COMMIT`, llama a `broadcastEvent('order.created' | 'order.updated', ...)`. `RealtimeContext.tsx` escucha `/api/events` con `EventSource` y dispara la recarga automática en KDS y Pedidos; `KitchenPage.tsx` anima el cambio de columna con `GSAP Flip`.
-4. **¿Qué aporta Zod frente a MySQL `CHECK`?** Zod valida formato, tipos y rangos antes de abrir conexión (`validate.js` devuelve `400` con lista detallada de campos), mientras MySQL garantiza la última barrera de integridad (`CHECK (price > 0)`, `CHECK (quantity BETWEEN 1 AND 50)` y llaves foráneas `RESTRICT`/`CASCADE`).
-
----
-
-## 5. Ejercicios Prácticos para Modificaciones en Vivo (Regla 7)
-
-Si el instructor solicita un cambio en vivo frente al código, estos 5 puntos permiten modificar y comprobar al instante (Vite HMR recarga el frontend automáticamente y `node --watch-path=src` reinicia la API):
-
-| Posible solicitud del instructor | Archivo exacto | Qué cambiar y verificar |
-|---|---|---|
-| **1. Cambiar el porcentaje de IVA (p. ej. 16 % → 19 %)** | [orders.service.js](../../server/src/services/orders.service.js) (`TAX_RATE`) y `server/.env` | Ajustar `0.16` → `0.19` (y etiqueta visual en `OrdersPage.tsx`). Crear pedido nuevo y comprobar el nuevo cálculo automático en respuesta JSON y tarjeta. |
-| **2. Cambiar umbral de alerta en Cocina (p. ej. alerta 3 min antes)** | [KitchenPage.tsx](../../client/src/pages/KitchenPage.tsx) (`delayed`) | Modificar `const delayed = elapsed > order.estimated_prep_minutes * 60` (ej. `* 30` para demo rápida) y observar el resaltado `tertiary` inmediato en `/kitchen`. |
-| **3. Cambiar velocidad/recorrido del Scroll Video Hero** | [ShowcasePage.tsx](../../client/src/pages/ShowcasePage.tsx) | Ajustar `end: '+=3000'` (por ej. `'+=1800'` más rápido o `'+=3600'` más pausado) en el `ScrollTrigger` principal y recargar `/`. |
-| **4. Cambiar color primario o acento M3E** | [m3-tokens.css](../../client/src/styles/m3-tokens.css) | Editar `--md-sys-color-primary` (en `:root` o `[data-theme='light']`) y validar que botones, rail activo y bordes cambien globalmente en vivo. |
-| **5. Agregar validación de longitud mínima o regla Zod** | [schemas.js](../../server/src/validators/schemas.js) | Ajustar p. ej. `max(50)` en `quantity` o `min(2)` en `menuItemSchema.name`, probar desde Postman o el formulario `/admin` y confirmar respuesta HTTP `400`. |
-
----
-
-## 6. Participación Individual y Flujo GitHub (Completar por el Equipo)
-
-> **Nota para la entrega:** Antes de enviar la versión final al instructor, cada aprendiz debe registrar sus *commits* reales en el repositorio remoto de GitHub y completar esta tabla de autoría y revisión humana.
-
-| Aprendiz (Nombre y Documento) | Rol / Módulo Asignado | Prompts / Archivos Revisados | Rama / Hash de Commit o PR |
+| PR | Rama / Hito | Propósito Técnico y Prompts Clave | Verificación Aplicada |
 |---|---|---|---|
-| *[Completar Aprendiz 1]* | Backend Auth, BD y Seguridad (`/api/auth`, `schema.sql`, `sse.js`) | `database/*`, `auth.*`, `sse.js`, `api.test.js` | *[Pendiente: rama/commit GitHub]* |
-| *[Completar Aprendiz 2]* | Lógica de Salón y Cocina (`orders.*`, `tables.*`, `/orders`, `/kitchen`) | `orders.service.js`, `OrdersPage.tsx`, `KitchenPage.tsx` | *[Pendiente: rama/commit GitHub]* |
-| *[Completar Aprendiz 3]* | Hero Audiovisual, Menú y M3E (`ShowcasePage`, `MenuPage`, `AdminPage`) | `ShowcasePage.tsx`, `dishMedia.ts`, `AdminPage.tsx` | *[Pendiente: rama/commit GitHub]* |
-| *[Completar Aprendiz 4]* | QA, Pruebas E2E, Despliegue y Documentación (`docs/`, `scripts/`) | `verify-e2e.mjs`, `smoke-prod.mjs`, `SRS .docx` | *[Pendiente: rama/commit GitHub]* |
+| **PR #1** | `feat/db-schema-seed` | Diseño 3FN de 7 tablas MySQL (`schema.sql`) y datos semilla (`seed.sql`) con 6 categorías, 18 platillos y 10 mesas. | `npm run db:init` + inspección de llaves foráneas. |
+| **PR #2** | `feat/api-core-acid` | Servidor Express 4, validadores Zod, autenticación JWT + bcryptjs, transacciones ACID en pedidos e historial. | `node --test server/src/tests/api.test.js`. |
+| **PR #3** | `feat/sse-realtime` | Canal `GET /api/events` con *heartbeat* de 25 s y difusión de eventos de pedidos, ítems, mesas y menú. | Prueba de suscripción SSE multi-cliente. |
+| **PR #4** | `feat/showcase-753-frames` | *Showcase* cinematográfico de 6 capítulos (753 fotogramas WebP locales) con `GSAP ScrollTrigger` y soporte `reduced-motion`. | `verify-e2e.mjs` (6/6 capítulos + canvas pixels). |
+| **PR #5** | `feat/menu-media-quickview` | Carta interactiva con 18 portadas WebP locales, clips MP4 al *hover* y modal accesible *Quick-View*. | Verificación de 18 imágenes únicas y cierre `Escape`. |
+| **PR #6** | `feat/orders-kds-flip` | Toma de pedidos en `/orders` y tablero KDS en `/kitchen` con `GSAP Flip` y cero desbordamiento horizontal. | Muestreo de 16 cuadros Flip + `375×812`. |
+| **PR #7** | `feat/admin-m3-themes` | Panel `/admin` con KPIs, CRUD completo de menú/mesas y conmutador de tema oscuro/claro M3 Expressive. | Prueba CRUD decimal (`19.99`) y captura modo claro. |
+| **PR #8** | `feat/security-hardening-v2` | Endurecimiento v2.0: `helmet`, `express-rate-limit` con *cooldown* en `/login`, `POST /api/auth/sse-ticket`, `Idempotency-Key`, `TAX_RATE`, `PUT /api/tables/:id`, `ConfirmDialog`, audio KDS. | Suite API v2 + `smoke-prod.mjs` con cabeceras. |
+| **PR #9** | `docs/sena-v2-complete` | Suite QA portable (`playwright-core`), 7 diagramas Pillow, 9 documentos SENA + SRS Word, Postman 27 endpoints y wireframe 6 vistas. | `generate-diagrams.py`, `build-docs.py`, `qa:e2e`. |
 
-```powershell
-# Flujo estándar por integrante hacia el remoto del equipo:
-git checkout -b feat/modulo-asignado
-git add .
-git commit -m "feat(modulo): descripcion del cambio revisado"
-git push -u origin feat/modulo-asignado
-```
+---
+
+## 3. Guion Cronometrado de Sustentación Oral (15 Minutos)
+
+| Tiempo | Bloque | Qué Mostrar y Explicar |
+|---|---|---|
+| **00:00 – 02:00** | **1. Contexto y Problema** | Presentación del aprendiz (Carlos Stiven Gutiérrez Ramírez, Ficha `3407799`), problemática de restaurantes tradicionales (comandas perdidas, desincronización sala-cocina) y objetivos de **Brava & Brasa v2.0**. |
+| **02:00 – 04:30** | **2. Experiencia Pública (/)** | Demostración en vivo del *Showcase* de 6 capítulos y 753 fotogramas WebP en `<canvas>`, alternancia izquierda/derecha, responsividad `375px` y transición a `/menu` con modal *Quick-View* MP4. |
+| **04:30 – 07:30** | **3. Arquitectura, BD y Seguridad** | Explicación del diagrama de capas (`React 19 → Express 4 → MySQL 8`), 7 tablas en 3FN, `Helmet`, `RateLimit` (`429`), tickets efímeros SSE (`POST /api/auth/sse-ticket`) y RBAC. |
+| **07:30 – 11:00** | **4. Demo Operativa en Tiempo Real** | Dos ventanas lado a lado: Mesero en `/orders` creando comanda en `M-03` (`Idempotency-Key`, `TAX_RATE`) → aparición instantánea por SSE en Cocina `/kitchen` (audio + `GSAP Flip`) → actualización de KPIs y tema claro/oscuro en `/admin`. |
+| **11:00 – 13:30** | **5. Calidad, QA y Documentación** | Ejecución o reporte de `npm test`, `npm run qa:e2e` (9 capturas, 0 errores a11y/overflow) y `npm run qa:smoke`; muestra de la matriz de trazabilidad (36 RF ↔ 24 CP) y colección Postman de 27 endpoints. |
+| **13:30 – 15:00** | **6. Cierre y Preguntas** | Conclusiones técnicas, cumplimiento Ley 1581, despliegue con Docker Compose y espacio para preguntas del comité evaluador. |
