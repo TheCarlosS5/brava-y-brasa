@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import type { MenuItem, VideoKey } from '../types';
 import { Icon } from '../components/Icon';
 import { getDishImageUrl } from '../utils/dishMedia';
@@ -184,19 +184,36 @@ export function ShowcasePage() {
   const copyRef = useRef<HTMLDivElement>(null);
   const finaleRef = useRef<HTMLElement>(null);
   const chapterFillRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const imagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const currentFrameRef = useRef(0);
   const scrollTriggerRef = useRef<ScrollTrigger | null>(null);
 
   const [activeChapter, setActiveChapter] = useState(0);
   const [featured, setFeatured] = useState<MenuItem[]>([]);
+  const [menuCount, setMenuCount] = useState<number>(0);
+  const [featuredLoading, setFeaturedLoading] = useState(true);
+  const [featuredError, setFeaturedError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadFeatured = useCallback(() => {
+    setFeaturedLoading(true);
+    setFeaturedError(null);
     api
       .getMenu({ availableOnly: true })
-      .then((res) => setFeatured(res.items.filter((i) => i.is_featured).slice(0, 6)))
-      .catch(() => setFeatured([]));
+      .then((res) => {
+        setMenuCount(res.items.length);
+        setFeatured(res.items.filter((i) => i.is_featured).slice(0, 6));
+      })
+      .catch((err) => {
+        setFeatured([]);
+        setFeaturedError(err instanceof ApiError ? err.message : 'No se pudieron cargar las especialidades.');
+      })
+      .finally(() => setFeaturedLoading(false));
   }, []);
+
+  useEffect(() => {
+    loadFeatured();
+  }, [loadFeatured]);
 
   // Helper to paint a frame and update chapter progress without re-rendering React on every frame
   const paintFrame = (globalIdx: number) => {
@@ -277,7 +294,7 @@ export function ShowcasePage() {
       imagesRef.current.set(cacheKey, img);
     };
 
-    // 1. Keyframes across all 4 chapters for instant scroll scrubbing
+    // 1. Keyframes across all 6 chapters for instant scroll scrubbing
     CHAPTERS.forEach((ch) => {
       const len = chapterLen(ch);
       for (let step = 0; step <= 6; step++) {
@@ -285,6 +302,16 @@ export function ShowcasePage() {
         loadOne(ch.key, f);
       }
     });
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const saveData = Boolean(
+      (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+    );
+    if (reducedMotion || saveData) {
+      return () => {
+        cancelled = true;
+      };
+    }
 
     // 2. High-throughput progressive preload of full sequences (~400ms total on localhost)
     let chCursor = 0;
@@ -528,11 +555,30 @@ export function ShowcasePage() {
     }
   };
 
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (idx + 1) % CHAPTERS.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (idx - 1 + CHAPTERS.length) % CHAPTERS.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = CHAPTERS.length - 1;
+    }
+    if (nextIdx !== null) {
+      e.preventDefault();
+      jumpToChapter(nextIdx);
+      tabButtonRefs.current[nextIdx]?.focus();
+    }
+  };
+
   const chapter = CHAPTERS[activeChapter];
 
   return (
-    <div ref={containerRef}>
+    <div ref={containerRef} className="showcase-page" data-theme="dark">
       <section
+        id="showcase-stage"
         ref={stageRef}
         className={`showcase-stage ${chapter.mirrored ? 'is-right' : ''}`}
         aria-label="Presentación audiovisual del menú"
@@ -588,11 +634,18 @@ export function ShowcasePage() {
               {CHAPTERS.map((ch, idx) => (
                 <button
                   key={ch.key}
+                  ref={(el) => {
+                    tabButtonRefs.current[idx] = el;
+                  }}
+                  id={`chapter-tab-${ch.key}`}
                   type="button"
                   role="tab"
                   aria-selected={activeChapter === idx}
+                  aria-controls="showcase-stage"
+                  tabIndex={activeChapter === idx ? 0 : -1}
                   className={`chapter-pill ${activeChapter === idx ? 'active' : ''}`}
                   onClick={() => jumpToChapter(idx)}
+                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 >
                   <span className="font-mono">{ch.number}</span>
                   <span>{ch.label}</span>
@@ -618,7 +671,7 @@ export function ShowcasePage() {
                 Especialidades de la Casa
               </h2>
               <p style={{ margin: 0, color: '#cfc3b2' }}>
-                Directo desde nuestra base de datos MySQL y actualizados en tiempo real.
+                Directo desde nuestra cocina y actualizados en tiempo real.
               </p>
             </div>
             <Link to="/menu" className="m3-btn m3-btn-tonal">
@@ -627,7 +680,29 @@ export function ShowcasePage() {
             </Link>
           </div>
 
-          <div className="featured-grid">
+          {featuredError ? (
+            <div className="error-retry-panel" role="alert">
+              <span>{featuredError}</span>
+              <button type="button" className="m3-btn m3-btn-outlined m3-btn-sm" onClick={loadFeatured}>
+                <Icon name="refresh" size={16} />
+                <span>Reintentar</span>
+              </button>
+            </div>
+          ) : !featuredLoading && featured.length === 0 ? (
+            <div
+              className="m3-card"
+              style={{
+                padding: 28,
+                textAlign: 'center',
+                backgroundColor: '#171512',
+                borderColor: '#4a4237',
+                color: '#cfc3b2',
+              }}
+            >
+              No hay especialidades destacadas disponibles en este momento. Explora la carta completa.
+            </div>
+          ) : (
+            <div className="featured-grid">
             {featured.map((dish, idx) => (
               <article
                 key={dish.id}
@@ -674,7 +749,8 @@ export function ShowcasePage() {
                 </div>
               </article>
             ))}
-          </div>
+            </div>
+          )}
         </div>
 
         <div>
@@ -810,7 +886,11 @@ export function ShowcasePage() {
               <h3 className="showcase-footer-heading">Módulos</h3>
               <ul className="showcase-footer-links">
                 <li><Link to="/">Presentación</Link></li>
-                <li><Link to="/menu">Menú Digital (18 platillos)</Link></li>
+                <li>
+                  <Link to="/menu">
+                    {menuCount > 0 ? `Menú Digital (${menuCount} platillos)` : 'Menú Digital'}
+                  </Link>
+                </li>
                 <li><Link to="/orders">Pedidos y Mesas</Link></li>
                 <li><Link to="/kitchen">Cocina en Vivo (KDS)</Link></li>
                 <li><Link to="/admin">Administración</Link></li>
@@ -832,7 +912,7 @@ export function ShowcasePage() {
               <ul className="showcase-footer-links">
                 <li>React 19 + TypeScript + GSAP</li>
                 <li>Node.js + Express + Zod + JWT</li>
-                <li>MySQL 8.0 Transaccional (ACID)</li>
+                <li>Base de Datos Transaccional (ACID)</li>
                 <li>Server-Sent Events en Tiempo Real</li>
               </ul>
             </div>
