@@ -1,23 +1,27 @@
 import { Router } from 'express';
 import * as ordersService from '../services/orders.service.js';
-import { requireAuth, requireRole } from '../middlewares/auth.js';
-import { validateBody, validateParams } from '../middlewares/validate.js';
+import { AppError, requireAuth, requireRole } from '../middlewares/auth.js';
+import { mutationLimiter, orderCreateLimiter } from '../middlewares/rateLimit.js';
+import { validateBody, validateParams, validateQuery } from '../middlewares/validate.js';
 import {
   createOrderSchema,
   idParamSchema,
   orderItemParamSchema,
+  ordersQuerySchema,
   updateOrderItemStatusSchema,
   updateOrderStatusSchema,
 } from '../validators/schemas.js';
 
 const router = Router();
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_\-:]{8,64}$/;
 
-router.get('/', requireAuth, async (req, res, next) => {
+router.get('/', requireAuth, validateQuery(ordersQuerySchema), async (req, res, next) => {
   try {
+    const q = req.validatedQuery;
     const orders = await ordersService.listOrders({
-      status: req.query.status,
-      tableId: req.query.tableId,
-      limit: req.query.limit ? Number(req.query.limit) : 50,
+      status: q.status,
+      tableId: q.tableId,
+      limit: q.limit ?? 50,
     });
     res.json({ ok: true, orders });
   } catch (err) {
@@ -47,10 +51,24 @@ router.post(
   '/',
   requireAuth,
   requireRole('admin', 'waiter'),
+  orderCreateLimiter,
   validateBody(createOrderSchema),
   async (req, res, next) => {
     try {
-      const order = await ordersService.createOrder(req.user.id, req.body);
+      const rawKey = req.get('Idempotency-Key');
+      let idempotencyKey = null;
+      if (rawKey !== undefined) {
+        const trimmed = rawKey.trim();
+        if (!IDEMPOTENCY_KEY_RE.test(trimmed)) {
+          throw new AppError(
+            'Encabezado Idempotency-Key inválido (8-64 caracteres alfanuméricos, _, -, :)',
+            400
+          );
+        }
+        idempotencyKey = trimmed;
+      }
+
+      const order = await ordersService.createOrder(req.user.id, req.body, { idempotencyKey });
       res.status(201).json({ ok: true, order });
     } catch (err) {
       next(err);
@@ -62,6 +80,7 @@ router.patch(
   '/:id/status',
   requireAuth,
   requireRole('admin', 'waiter', 'kitchen'),
+  mutationLimiter,
   validateParams(idParamSchema),
   validateBody(updateOrderStatusSchema),
   async (req, res, next) => {
@@ -78,6 +97,7 @@ router.patch(
   '/:orderId/items/:itemId/status',
   requireAuth,
   requireRole('admin', 'kitchen'),
+  mutationLimiter,
   validateParams(orderItemParamSchema),
   validateBody(updateOrderItemStatusSchema),
   async (req, res, next) => {

@@ -73,6 +73,7 @@ CREATE TABLE orders (
   table_id INT NOT NULL,
   waiter_id INT NULL,
   status ENUM('pending', 'preparing', 'ready', 'served', 'cancelled') NOT NULL DEFAULT 'pending',
+  idempotency_key VARCHAR(64) NULL UNIQUE,
   customer_notes VARCHAR(255) NULL,
   subtotal DECIMAL(10, 2) NOT NULL,
   tax DECIMAL(10, 2) NOT NULL,
@@ -81,7 +82,7 @@ CREATE TABLE orders (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_order_table FOREIGN KEY (table_id) REFERENCES restaurant_tables(id) ON UPDATE CASCADE ON DELETE RESTRICT,
   CONSTRAINT fk_order_waiter FOREIGN KEY (waiter_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
-  CONSTRAINT chk_order_totals CHECK (subtotal >= 0 AND tax >= 0 AND total >= 0)
+  CONSTRAINT chk_order_totals CHECK (subtotal > 0 AND tax >= 0 AND total > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE order_items (
@@ -111,6 +112,8 @@ CREATE TABLE order_status_history (
 ) ENGINE=InnoDB;
 
 CREATE INDEX idx_orders_status_created ON orders(status, created_at);
+CREATE INDEX idx_orders_created_status ON orders(created_at, status);
 CREATE INDEX idx_orders_table_status ON orders(table_id, status);
 CREATE INDEX idx_menu_category_avail ON menu_items(category_id, is_available);
 CREATE INDEX idx_history_order ON order_status_history(order_id, changed_at);
+CREATE INDEX idx_history_changed_at ON order_status_history(changed_at);

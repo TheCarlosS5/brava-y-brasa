@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as tablesService from '../services/tables.service.js';
 import { requireAuth, requireRole } from '../middlewares/auth.js';
+import { mutationLimiter } from '../middlewares/rateLimit.js';
 import { validateBody, validateParams } from '../middlewares/validate.js';
 import { idParamSchema, tableSchema, tableStatusSchema } from '../validators/schemas.js';
 
@@ -19,6 +20,7 @@ router.post(
   '/',
   requireAuth,
   requireRole('admin'),
+  mutationLimiter,
   validateBody(tableSchema),
   async (req, res, next) => {
     try {
@@ -34,6 +36,7 @@ router.put(
   '/:id',
   requireAuth,
   requireRole('admin'),
+  mutationLimiter,
   validateParams(idParamSchema),
   validateBody(tableSchema),
   async (req, res, next) => {
@@ -50,6 +53,7 @@ router.patch(
   '/:id/status',
   requireAuth,
   requireRole('admin', 'waiter'),
+  mutationLimiter,
   validateParams(idParamSchema),
   validateBody(tableStatusSchema),
   async (req, res, next) => {
@@ -66,6 +70,7 @@ router.delete(
   '/:id',
   requireAuth,
   requireRole('admin'),
+  mutationLimiter,
   validateParams(idParamSchema),
   async (req, res, next) => {
     try {

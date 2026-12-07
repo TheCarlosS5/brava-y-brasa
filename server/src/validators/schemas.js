@@ -21,44 +21,124 @@ export const ALLOWED_ITEM_TRANSITIONS = {
   ready: [],
 };
 
+const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
+export function stripControlChars(value) {
+  return String(value).replace(CONTROL_CHARS_RE, '');
+}
+
+export function strictNumber(numberSchema = z.number()) {
+  return z.preprocess((val) => {
+    if (
+      val === null ||
+      val === undefined ||
+      typeof val === 'boolean' ||
+      typeof val === 'object'
+    ) {
+      return Symbol('invalid_number');
+    }
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (!trimmed) return Symbol('invalid_number');
+      const num = Number(trimmed);
+      return Number.isFinite(num) ? num : Symbol('invalid_number');
+    }
+    return typeof val === 'number' && Number.isFinite(val) ? val : Symbol('invalid_number');
+  }, numberSchema);
+}
+
+export const positiveIntParam = strictNumber(
+  z
+    .number({ invalid_type_error: 'ID inválido' })
+    .int('ID inválido')
+    .min(1, 'ID inválido')
+    .max(2147483647, 'ID fuera de rango')
+);
+
+export function cleanText(maxLen, { minLen = 0, nullable = true } = {}) {
+  return z.preprocess((val) => {
+    if (val === null || val === undefined) return nullable ? null : '';
+    if (typeof val !== 'string') return val;
+    const cleaned = stripControlChars(val).trim();
+    if (!cleaned && nullable) return null;
+    return cleaned;
+  }, nullable ? z.string().min(minLen).max(maxLen).nullable() : z.string().min(minLen).max(maxLen));
+}
+
+export const safeImageUrl = z.preprocess(
+  (val) => {
+    if (val === null || val === undefined) return null;
+    if (typeof val !== 'string') return val;
+    const cleaned = stripControlChars(val).trim();
+    return cleaned === '' ? null : cleaned;
+  },
+  z
+    .string()
+    .max(500, 'URL de imagen demasiado larga')
+    .refine((url) => {
+      if (url.startsWith('/') && !url.startsWith('//')) {
+        return true;
+      }
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    }, 'URL de imagen inválida: solo se permiten rutas locales (/...) o http(s)://')
+    .nullable()
+    .optional()
+);
+
 export const idParamSchema = z.object({
-  id: z.coerce.number().int().positive('ID inválido'),
+  id: positiveIntParam,
 });
 
 export const orderItemParamSchema = z.object({
-  orderId: z.coerce.number().int().positive('ID de orden inválido'),
-  itemId: z.coerce.number().int().positive('ID de ítem inválido'),
+  orderId: positiveIntParam,
+  itemId: positiveIntParam,
 });
 
 export const loginSchema = z.object({
-  email: z.string().trim().email('Correo electrónico inválido'),
-  password: z.string().min(4, 'La contraseña debe tener al menos 4 caracteres'),
+  email: z.string().trim().toLowerCase().email('Correo electrónico inválido').max(150),
+  password: z
+    .string()
+    .min(4, 'La contraseña debe tener al menos 4 caracteres')
+    .max(128, 'La contraseña excede la longitud máxima'),
 });
 
 export const categorySchema = z.object({
-  name: z.string().trim().min(2, 'Nombre muy corto').max(80),
-  description: z.string().trim().max(240).optional().nullable(),
-  display_order: z.coerce.number().int().min(0).max(999).default(0),
+  name: cleanText(80, { minLen: 2, nullable: false }),
+  description: cleanText(240, { nullable: true }).optional(),
+  display_order: strictNumber(z.number().int().min(0).max(999)).optional().default(0),
   is_active: z.boolean().optional().default(true),
 });
 
 export const menuItemSchema = z.object({
-  category_id: z.coerce.number().int().positive('Selecciona una categoría'),
-  name: z.string().trim().min(2, 'El nombre requiere al menos 2 caracteres').max(120),
-  description: z.string().trim().min(5, 'Agrega una descripción clara').max(800),
-  price: z.coerce
-    .number()
-    .positive('El precio debe ser mayor a 0')
-    .max(9999.99, 'Precio fuera de rango')
-    .refine(
-      (v) => Number.isFinite(v) && Math.abs(Math.round(v * 100) - v * 100) < 1e-6,
-      'Máximo 2 decimales'
-    ),
-  prep_time_minutes: z.coerce.number().int().min(1, 'Mínimo 1 min').max(180, 'Máximo 180 min'),
+  category_id: positiveIntParam,
+  name: cleanText(120, { minLen: 2, nullable: false }),
+  description: cleanText(800, { minLen: 5, nullable: false }),
+  price: strictNumber(
+    z
+      .number({ invalid_type_error: 'Precio inválido' })
+      .positive('El precio debe ser mayor a 0')
+      .max(9999.99, 'Precio fuera de rango')
+      .refine(
+        (v) => Number.isFinite(v) && Math.abs(Math.round(v * 100) - v * 100) < 1e-6,
+        'Máximo 2 decimales'
+      )
+  ),
+  prep_time_minutes: strictNumber(
+    z
+      .number({ invalid_type_error: 'Tiempo inválido' })
+      .int('Debe ser un entero')
+      .min(1, 'Mínimo 1 min')
+      .max(180, 'Máximo 180 min')
+  ),
   is_available: z.boolean().optional().default(true),
   is_featured: z.boolean().optional().default(false),
   video_key: z.enum(['entrada', 'pizza', 'pasta', 'burger', 'dessert', 'bebida']).optional().nullable(),
-  image_url: z.string().trim().max(500).optional().nullable(),
+  image_url: safeImageUrl,
 });
 
 export const menuAvailabilitySchema = z.object({
@@ -66,8 +146,17 @@ export const menuAvailabilitySchema = z.object({
 });
 
 export const tableSchema = z.object({
-  table_number: z.string().trim().min(1, 'Código de mesa obligatorio').max(20),
-  capacity: z.coerce.number().int().min(1, 'Mínimo 1 persona').max(20, 'Máximo 20 personas'),
+  table_number: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9\s\-_]{0,19}$/, 'Código de mesa inválido (alfanumérico, espacios, - o _)'),
+  capacity: strictNumber(
+    z
+      .number({ invalid_type_error: 'Capacidad inválida' })
+      .int('Capacidad debe ser entera')
+      .min(1, 'Mínimo 1 persona')
+      .max(20, 'Máximo 20 personas')
+  ),
   zone: z.enum(TABLE_ZONES).default('Salón Principal'),
   status: z.enum(TABLE_STATUSES).optional().default('available'),
 });
@@ -77,24 +166,81 @@ export const tableStatusSchema = z.object({
 });
 
 export const createOrderSchema = z.object({
-  table_id: z.coerce.number().int().positive('Selecciona una mesa válida'),
-  customer_notes: z.string().trim().max(255, 'Máximo 255 caracteres').optional().nullable(),
+  table_id: positiveIntParam,
+  customer_notes: cleanText(255, { nullable: true }).optional(),
   items: z
     .array(
       z.object({
-        menu_item_id: z.coerce.number().int().positive(),
-        quantity: z.coerce.number().int().min(1, 'Cantidad mínima 1').max(50, 'Máximo 50 por platillo'),
-        notes: z.string().trim().max(255).optional().nullable(),
+        menu_item_id: positiveIntParam,
+        quantity: strictNumber(
+          z
+            .number({ invalid_type_error: 'Cantidad inválida' })
+            .int('Cantidad debe ser entera')
+            .min(1, 'Cantidad mínima 1')
+            .max(50, 'Máximo 50 por platillo')
+        ),
+        notes: cleanText(255, { nullable: true }).optional(),
       })
     )
-    .min(1, 'Agrega al menos un platillo al pedido'),
+    .min(1, 'Agrega al menos un platillo al pedido')
+    .max(50, 'Máximo 50 líneas por pedido')
+    .superRefine((items, ctx) => {
+      const perItemQty = new Map();
+      let totalQty = 0;
+
+      for (const item of items) {
+        totalQty += item.quantity;
+        const nextQty = (perItemQty.get(item.menu_item_id) || 0) + item.quantity;
+        perItemQty.set(item.menu_item_id, nextQty);
+        if (nextQty > 50) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `La cantidad acumulada para el platillo #${item.menu_item_id} supera el máximo de 50`,
+          });
+          return;
+        }
+      }
+
+      if (totalQty > 150) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'La cantidad total de unidades por pedido no puede superar 150',
+        });
+      }
+    }),
 });
 
 export const updateOrderStatusSchema = z.object({
   status: z.enum(ORDER_STATUSES),
-  note: z.string().trim().max(255).optional().nullable(),
+  note: cleanText(255, { nullable: true }).optional(),
 });
 
 export const updateOrderItemStatusSchema = z.object({
   item_status: z.enum(ITEM_STATUSES),
 });
+
+export const categoriesQuerySchema = z
+  .object({
+    includeInactive: z.enum(['true', 'false']).optional(),
+  })
+  .strict();
+
+export const menuQuerySchema = z
+  .object({
+    categoryId: positiveIntParam.optional(),
+    category: z.string().trim().max(80).optional(),
+    search: z.string().trim().max(120).optional(),
+    availableOnly: z.enum(['true', 'false']).optional(),
+    includeUnavailable: z.enum(['true', 'false']).optional(),
+    includeInactive: z.enum(['true', 'false']).optional(),
+    featured: z.enum(['true', 'false']).optional(),
+  })
+  .strict();
+
+export const ordersQuerySchema = z
+  .object({
+    status: z.enum(ORDER_STATUSES).optional(),
+    tableId: positiveIntParam.optional(),
+    limit: strictNumber(z.number().int().min(1).max(200)).optional(),
+  })
+  .strict();

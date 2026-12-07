@@ -1,4 +1,4 @@
-import { pool } from '../config/db.js';
+import { pool, withTransaction } from '../config/db.js';
 import { AppError } from '../middlewares/auth.js';
 import { broadcastEvent } from '../realtime/sse.js';
 
@@ -13,20 +13,32 @@ export async function listTables() {
   return tables;
 }
 
+export async function getTableById(id, conn = pool) {
+  const [tables] = await conn.query(
+    `SELECT t.id, t.table_number, t.capacity, t.zone, t.status, t.updated_at,
+            (SELECT COUNT(*) FROM orders o WHERE o.table_id = t.id AND o.status IN ('pending', 'preparing', 'ready')) AS active_orders_count,
+            (SELECT COALESCE(SUM(o.total), 0) FROM orders o WHERE o.table_id = t.id AND o.status IN ('pending', 'preparing', 'ready')) AS active_balance
+     FROM restaurant_tables t
+     WHERE t.id = ? LIMIT 1`,
+    [id]
+  );
+  if (!tables[0]) throw new AppError('Mesa no encontrada', 404);
+  return tables[0];
+}
+
 export async function createTable(data) {
   const [res] = await pool.query(
     'INSERT INTO restaurant_tables (table_number, capacity, zone, status) VALUES (?, ?, ?, ?)',
     [data.table_number, data.capacity, data.zone, data.status]
   );
-  const rows = await listTables();
-  const created = rows.find((t) => t.id === res.insertId);
+  const created = await getTableById(res.insertId);
   broadcastEvent('table.updated', created);
   return created;
 }
 
-async function assertTableCanSetStatus(id, status) {
-  if (status === 'available' || status === 'cleaning') {
-    const [active] = await pool.query(
+async function assertTableCanSetStatus(conn, id, status) {
+  if (status !== 'occupied') {
+    const [active] = await conn.query(
       "SELECT COUNT(*) AS cnt FROM orders WHERE table_id = ? AND status IN ('pending', 'preparing', 'ready')",
       [id]
     );
@@ -40,26 +52,40 @@ async function assertTableCanSetStatus(id, status) {
 }
 
 export async function updateTable(id, data) {
-  await assertTableCanSetStatus(id, data.status);
-  const [res] = await pool.query(
-    'UPDATE restaurant_tables SET table_number = ?, capacity = ?, zone = ?, status = ? WHERE id = ?',
-    [data.table_number, data.capacity, data.zone, data.status, id]
-  );
-  if (res.affectedRows === 0) throw new AppError('Mesa no encontrada', 404);
-  const rows = await listTables();
-  const updated = rows.find((t) => t.id === id);
+  const updated = await withTransaction(async (conn) => {
+    const [locked] = await conn.query(
+      'SELECT id FROM restaurant_tables WHERE id = ? FOR UPDATE',
+      [id]
+    );
+    if (!locked[0]) throw new AppError('Mesa no encontrada', 404);
+
+    await assertTableCanSetStatus(conn, id, data.status);
+
+    await conn.query(
+      'UPDATE restaurant_tables SET table_number = ?, capacity = ?, zone = ?, status = ? WHERE id = ?',
+      [data.table_number, data.capacity, data.zone, data.status, id]
+    );
+    return getTableById(id, conn);
+  });
+
   broadcastEvent('table.updated', updated);
   return updated;
 }
 
 export async function updateTableStatus(id, status) {
-  await assertTableCanSetStatus(id, status);
+  const updated = await withTransaction(async (conn) => {
+    const [locked] = await conn.query(
+      'SELECT id FROM restaurant_tables WHERE id = ? FOR UPDATE',
+      [id]
+    );
+    if (!locked[0]) throw new AppError('Mesa no encontrada', 404);
 
-  const [res] = await pool.query('UPDATE restaurant_tables SET status = ? WHERE id = ?', [status, id]);
-  if (res.affectedRows === 0) throw new AppError('Mesa no encontrada', 404);
+    await assertTableCanSetStatus(conn, id, status);
 
-  const rows = await listTables();
-  const updated = rows.find((t) => t.id === id);
+    await conn.query('UPDATE restaurant_tables SET status = ? WHERE id = ?', [status, id]);
+    return getTableById(id, conn);
+  });
+
   broadcastEvent('table.updated', updated);
   return updated;
 }
