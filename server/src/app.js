@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { pool } from './config/db.js';
 import { registerSseClient } from './realtime/sse.js';
 import { requireSseAuth } from './middlewares/auth.js';
+import { globalApiLimiter, sseConnectLimiter } from './middlewares/rateLimit.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import authRoutes from './routes/auth.routes.js';
 import menuRoutes from './routes/menu.routes.js';
@@ -18,30 +20,86 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const CLIENT_DIST_DIR = path.resolve(__dirname, '../../client/dist');
+const DEV_CORS_ALLOWLIST = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4000',
+  'http://127.0.0.1:4000',
+];
+
+function resolveTrustProxy() {
+  const raw = process.env.TRUST_PROXY;
+  if (!raw || raw === 'false') return false;
+  if (raw === 'true') return true;
+  const num = Number(raw);
+  return Number.isInteger(num) && num >= 0 ? num : false;
+}
+
+function buildCorsOptions() {
+  const rawOrigins = process.env.CLIENT_ORIGIN?.trim();
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (isProd && !rawOrigins) {
+    return {
+      origin: false,
+      credentials: true,
+      exposedHeaders: ['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset'],
+    };
+  }
+
+  const allowlist = rawOrigins
+    ? rawOrigins.split(',').map((s) => s.trim()).filter(Boolean)
+    : DEV_CORS_ALLOWLIST;
+
+  return {
+    origin(origin, callback) {
+      if (!origin || allowlist.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    credentials: true,
+    exposedHeaders: ['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset'],
+  };
+}
 
 export function createApp() {
   const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', resolveTrustProxy());
 
   app.use(
-    cors({
-      origin: process.env.CLIENT_ORIGIN
-        ? process.env.CLIENT_ORIGIN.split(',').map((s) => s.trim())
-        : true,
-      credentials: true,
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:', 'https:'],
+          mediaSrc: ["'self'"],
+          connectSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+        },
+      },
     })
   );
-  app.use(express.json({ limit: '1mb' }));
 
-  app.get('/api/health', async (_req, res, next) => {
+  app.use(cors(buildCorsOptions()));
+  app.use(express.json({ limit: '100kb' }));
+  app.use('/api', globalApiLimiter);
+
+  app.get('/api/health', async (_req, res) => {
     try {
       await pool.query('SELECT 1');
-      res.json({ ok: true, db: 'connected', ts: new Date().toISOString() });
-    } catch (err) {
-      next(err);
+      return res.json({ ok: true, db: 'connected', ts: new Date().toISOString() });
+    } catch {
+      return res.status(503).json({ ok: false, db: 'disconnected', ts: new Date().toISOString() });
     }
   });
 
-  app.get('/api/events', requireSseAuth, registerSseClient);
+  app.get('/api/events', sseConnectLimiter, requireSseAuth, registerSseClient);
   app.use('/api/auth', authRoutes);
   app.use('/api/menu', menuRoutes);
   app.use('/api/tables', tablesRoutes);
