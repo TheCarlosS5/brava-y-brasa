@@ -197,7 +197,8 @@
     bottom: 0;
     z-index: 50;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     background-color: var(--md-sys-color-surface-container);
     border-top: 1px solid var(--md-sys-color-outline-variant);
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
@@ -231,6 +232,12 @@
   .m3-bottom-link.active .m3-bottom-pill {
     background-color: var(--md-sys-color-primary-container);
     color: var(--md-sys-color-on-primary-container);
+  }
+}
+
+@media (min-width: 960px) {
+  .topbar-mobile-only {
+    display: none !important;
   }
 }
 
