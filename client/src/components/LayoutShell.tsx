@@ -1,17 +1,26 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useRealtime } from '../context/RealtimeContext';
+import { CooldownBanner } from './CooldownBanner';
 import { Icon } from './Icon';
+import type { UserRole } from '../types';
 import './LayoutShell.css';
 
-const NAV_ITEMS = [
+interface NavItem {
+  to: string;
+  label: string;
+  icon: string;
+  roles: readonly UserRole[] | null;
+}
+
+const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Inicio', icon: 'auto_awesome_motion', roles: null },
   { to: '/menu', label: 'Menú', icon: 'restaurant_menu', roles: null },
-  { to: '/orders', label: 'Pedidos', icon: 'table_restaurant', roles: ['admin', 'waiter'] as const },
-  { to: '/kitchen', label: 'Cocina', icon: 'skillet', roles: ['admin', 'kitchen'] as const },
-  { to: '/admin', label: 'Admin', icon: 'monitoring', roles: ['admin'] as const },
+  { to: '/orders', label: 'Pedidos', icon: 'table_restaurant', roles: ['admin', 'waiter'] },
+  { to: '/kitchen', label: 'Cocina', icon: 'skillet', roles: ['admin', 'kitchen'] },
+  { to: '/admin', label: 'Admin', icon: 'monitoring', roles: ['admin'] },
 ];
 
 const ROLE_LABELS = {
@@ -27,11 +36,20 @@ export function LayoutShell({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useTheme();
   const { connected } = useRealtime([], () => {});
 
+  const visibleNavItems = useMemo(
+    () =>
+      NAV_ITEMS.filter((item) => {
+        if (!item.roles) return true;
+        return Boolean(user && item.roles.includes(user.role));
+      }),
+    [user]
+  );
+
   const isShowcase = location.pathname === '/';
 
   const renderBottomNav = () => (
     <nav className="m3-bottom-nav" aria-label="Navegación móvil">
-      {NAV_ITEMS.map((item) => (
+      {visibleNavItems.map((item) => (
         <NavLink
           key={item.to}
           to={item.to}
@@ -77,7 +95,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
           </NavLink>
 
           <nav className="hero-nav-links" aria-label="Navegación principal">
-            {NAV_ITEMS.map((item) => (
+            {visibleNavItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -124,7 +142,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
 
           <div style={{ height: 8 }} />
 
-          {NAV_ITEMS.map((item) => (
+          {visibleNavItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -223,7 +241,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             <button
               type="button"
-              className="m3-btn m3-btn-outlined m3-btn-sm"
+              className="m3-btn m3-btn-outlined m3-btn-sm topbar-mobile-only"
               onClick={toggleTheme}
               aria-label="Alternar tema"
               style={{ padding: '0 10px' }}
@@ -253,7 +271,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
                 </div>
                 <button
                   type="button"
-                  className="m3-btn m3-btn-outlined m3-btn-sm"
+                  className="m3-btn m3-btn-outlined m3-btn-sm topbar-mobile-only"
                   aria-label="Cerrar sesión"
                   style={{ padding: '0 10px' }}
                   onClick={() => {
@@ -266,7 +284,7 @@ export function LayoutShell({ children }: { children: ReactNode }) {
                 </button>
               </div>
             ) : (
-              <NavLink to="/login" className="m3-btn m3-btn-primary m3-btn-sm">
+              <NavLink to="/login" className="m3-btn m3-btn-primary m3-btn-sm topbar-mobile-only">
                 <Icon name="login" size={16} />
                 <span>Iniciar sesión</span>
               </NavLink>
@@ -274,7 +292,10 @@ export function LayoutShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="app-content">{children}</main>
+        <main className="app-content">
+          <CooldownBanner />
+          {children}
+        </main>
       </div>
 
       {renderBottomNav()}

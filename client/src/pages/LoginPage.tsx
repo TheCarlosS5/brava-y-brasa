@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { useAuth } from '../context/AuthContext';
 import { api, ApiError } from '../api/client';
+import { useRateLimitCooldown } from '../hooks/useRateLimitCooldown';
 import { useToast } from '../components/ToastProvider';
 import { Icon } from '../components/Icon';
 import type { UserRole } from '../types';
@@ -46,21 +47,33 @@ const DEMO_ACCOUNTS: Array<{
   },
 ];
 
+function isRouteAllowedForRole(targetPath: string | undefined, role: UserRole): boolean {
+  if (!targetPath || !targetPath.startsWith('/')) return false;
+  const pathname = targetPath.split('?')[0].split('#')[0];
+  if (pathname === '/login') return false;
+  if (pathname.startsWith('/admin')) return role === 'admin';
+  if (pathname.startsWith('/orders')) return role === 'admin' || role === 'waiter';
+  if (pathname.startsWith('/kitchen')) return role === 'admin' || role === 'kitchen';
+  return pathname === '/' || pathname === '/menu';
+}
+
 export function LoginPage() {
   const { login } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  const { secondsLeft, isCoolingDown, triggerCooldown } = useRateLimitCooldown();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [demoEnabled, setDemoEnabled] = useState(false);
 
   useEffect(() => {
     api
-      .authConfig()
+      .getAuthConfig()
       .then((res) => setDemoEnabled(res.demoLoginEnabled))
       .catch(() => setDemoEnabled(false));
   }, []);
@@ -68,6 +81,8 @@ export function LoginPage() {
   const from = (location.state as { from?: string } | null)?.from;
 
   const performLogin = async (targetEmail: string, targetPassword: string, fallbackRoute?: string) => {
+    if (submittingRef.current || submitting || isCoolingDown) return;
+
     const parsed = loginFormSchema.safeParse({ email: targetEmail, password: targetPassword });
     if (!parsed.success) {
       const nextErr: { email?: string; password?: string } = {};
@@ -79,17 +94,27 @@ export function LoginPage() {
       return;
     }
 
+    submittingRef.current = true;
     setErrors({});
     setSubmitting(true);
     try {
       const user = await login(parsed.data.email, parsed.data.password);
       notify(`Bienvenido, ${user.name}`, 'success');
       const roleHome = user.role === 'kitchen' ? '/kitchen' : user.role === 'waiter' ? '/orders' : '/admin';
-      navigate(from || fallbackRoute || roleHome, { replace: true });
+      const destination = isRouteAllowedForRole(from, user.role)
+        ? from!
+        : fallbackRoute && isRouteAllowedForRole(fallbackRoute, user.role)
+          ? fallbackRoute
+          : roleHome;
+      navigate(destination, { replace: true });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 429 && err.retryAfterSeconds) {
+        triggerCooldown(err.retryAfterSeconds);
+      }
       const msg = err instanceof ApiError ? err.message : 'No se pudo iniciar sesión';
       setErrors({ form: msg });
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -98,6 +123,8 @@ export function LoginPage() {
     e.preventDefault();
     void performLogin(email, password);
   };
+
+  const isDisabled = submitting || isCoolingDown;
 
   return (
     <div
@@ -164,15 +191,21 @@ export function LoginPage() {
               </div>
             )}
 
-            <button type="submit" className="m3-btn m3-btn-primary" disabled={submitting}>
-              <Icon name="login" size={18} />
-              <span>{submitting ? 'Verificando…' : 'Entrar al sistema'}</span>
+            <button type="submit" className="m3-btn m3-btn-primary" disabled={isDisabled}>
+              <Icon name={isCoolingDown ? 'hourglass_top' : 'login'} size={18} />
+              <span>
+                {isCoolingDown
+                  ? `Espera ${secondsLeft}s…`
+                  : submitting
+                    ? 'Verificando…'
+                    : 'Entrar al sistema'}
+              </span>
             </button>
           </form>
         </div>
 
         <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--md-sys-color-on-surface-variant)' }}>
-          Autenticación protegida con JWT y contraseñas cifradas en MySQL.
+          Autenticación protegida con JWT y contraseñas cifradas de extremo a extremo.
         </p>
       </section>
 
@@ -182,7 +215,7 @@ export function LoginPage() {
             Accesos Rápidos Demo
           </h2>
           <p style={{ margin: '0 0 6px', fontSize: '0.88rem', color: 'var(--md-sys-color-on-surface-variant)' }}>
-            Entorno de evaluación local: prueba cada módulo con las cuentas semilla de MySQL (clave{' '}
+            Entorno de evaluación local: prueba cada módulo con las cuentas de demostración (clave{' '}
             <span className="font-mono">123456</span>):
           </p>
 
@@ -191,7 +224,7 @@ export function LoginPage() {
               key={acc.role}
               type="button"
               className="m3-card"
-              disabled={submitting}
+              disabled={isDisabled}
               onClick={() => void performLogin(acc.email, '123456', acc.route)}
               style={{
                 minWidth: 0,
@@ -201,7 +234,7 @@ export function LoginPage() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 12,
-                cursor: 'pointer',
+                cursor: isDisabled ? 'not-allowed' : 'pointer',
                 textAlign: 'left',
                 backgroundColor: 'var(--md-sys-color-surface-container)',
                 color: 'var(--md-sys-color-on-surface)',
