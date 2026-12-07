@@ -6,13 +6,14 @@ services:
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-rootpass}
       MYSQL_DATABASE: restaurant_db
     ports:
-      - "3306:3306"
+      # Solo accesible en localhost por seguridad; en producción no exponer 3306
+      - "127.0.0.1:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD:-rootpass}"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"${DB_PASSWORD:-rootpass}\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -26,17 +27,29 @@ services:
     ports:
       - "4000:4000"
     environment:
+      # --- Entorno base ---
       PORT: 4000
       NODE_ENV: production
-      CLIENT_ORIGIN: http://localhost:4000
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      # En producción real, definir CLIENT_ORIGIN con el dominio exacto (ej. https://app.tudominio.com)
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:4000}
+      # --- Base de datos ---
       DB_HOST: mysql
       DB_PORT: 3306
       DB_USER: root
       DB_PASSWORD: ${DB_PASSWORD:-rootpass}
       DB_NAME: restaurant_db
+      # --- Seguridad (reemplazar JWT_SECRET por una clave >= 32 caracteres en producción) ---
       JWT_SECRET: ${JWT_SECRET:-cambia-esta-clave-en-produccion-32chars}
       JWT_EXPIRES_IN: 8h
-      TAX_RATE: 0.16
+      ALLOW_DEMO_LOGIN: ${ALLOW_DEMO_LOGIN:-false}
+      TAX_RATE: ${TAX_RATE:-0.16}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 
 volumes:
   mysql_data:

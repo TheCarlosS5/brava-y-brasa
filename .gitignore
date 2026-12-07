@@ -5,11 +5,18 @@ client/node_modules/
 
 # Variables de entorno y secretos locales
 .env
+.env.*
+!.env.example
 server/.env
+server/.env.*
+!server/.env.example
 client/.env
+client/.env.*
+!client/.env.example
 
 # Compilados y cachés
 client/dist/
+*.tsbuildinfo
 *.log
 npm-debug.log*
 
