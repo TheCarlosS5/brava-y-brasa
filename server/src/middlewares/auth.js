@@ -4,6 +4,7 @@ import { pool } from '../config/db.js';
 
 const PLACEHOLDER_SECRETS = new Set([
   'reemplazar-por-clave-secreta-larga-y-unica',
+  'cambia-esta-clave-en-produccion-32chars',
   'changeme',
   'secret',
   'jwt_secret',
@@ -68,20 +69,15 @@ export function consumeSseTicket(ticket) {
   const entry = sseTickets.get(trimmed);
   if (!entry) return null;
   sseTickets.delete(trimmed);
-  if (entry.expiresAt <= Date.now()) {
+  if (entry.expiresAt <= Date.now() || entry.jwtExp * 1000 <= Date.now()) {
     return null;
   }
   return entry;
 }
 
-function verifyToken(req, { allowQueryToken = false } = {}) {
+function verifyToken(req) {
   const header = req.headers.authorization || '';
-  const bearerToken = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
-  const queryToken =
-    allowQueryToken && typeof req.query?.token === 'string' && req.query.token.trim()
-      ? req.query.token.trim()
-      : null;
-  const token = bearerToken || queryToken;
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
 
   if (!token) {
     throw new AppError('Autenticación requerida', 401);
@@ -115,7 +111,7 @@ async function loadActiveUser(userId, exp = null) {
 
 export async function requireAuth(req, _res, next) {
   try {
-    const payload = verifyToken(req, { allowQueryToken: false });
+    const payload = verifyToken(req);
     req.user = await loadActiveUser(payload.id, payload.exp);
     return next();
   } catch (err) {
@@ -131,7 +127,7 @@ export async function optionalAuth(req, _res, next) {
   }
 
   try {
-    const payload = verifyToken(req, { allowQueryToken: false });
+    const payload = verifyToken(req);
     req.user = await loadActiveUser(payload.id, payload.exp);
   } catch {
     req.user = null;
@@ -140,7 +136,7 @@ export async function optionalAuth(req, _res, next) {
 }
 
 /**
- * Authenticates EventSource SSE connections via single-use ?ticket=, Authorization header, or legacy ?token=.
+ * Authenticates EventSource SSE connections via a single-use ticket or Authorization header.
  */
 export async function requireSseAuth(req, _res, next) {
   try {
@@ -158,7 +154,7 @@ export async function requireSseAuth(req, _res, next) {
       return next();
     }
 
-    const payload = verifyToken(req, { allowQueryToken: true });
+    const payload = verifyToken(req);
     req.user = await loadActiveUser(payload.id, payload.exp);
     return next();
   } catch (err) {

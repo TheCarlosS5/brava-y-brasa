@@ -87,7 +87,7 @@ export function registerSseClient(req, res) {
   }
 
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Cache-Control', 'no-store, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
@@ -123,7 +123,8 @@ export function registerSseClient(req, res) {
 export function broadcastEvent(event, payload) {
   const data = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
   for (const client of clients) {
-    if (client.res.writableEnded || client.res.destroyed) {
+    if (client.res.writableEnded || client.res.destroyed || client.exp * 1000 <= Date.now()) {
+      client.res.end();
       removeClient(client);
       continue;
     }

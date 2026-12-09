@@ -30,7 +30,7 @@ const DEV_CORS_ALLOWLIST = [
 function resolveTrustProxy() {
   const raw = process.env.TRUST_PROXY;
   if (!raw || raw === 'false') return false;
-  if (raw === 'true') return true;
+  if (raw === 'true') throw new Error('TRUST_PROXY requiere un número explícito de proxies de confianza');
   const num = Number(raw);
   return Number.isInteger(num) && num >= 0 ? num : false;
 }
@@ -88,7 +88,10 @@ export function createApp() {
 
   app.use(cors(buildCorsOptions()));
   app.use(express.json({ limit: '100kb' }));
-  app.use('/api', globalApiLimiter);
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  }, globalApiLimiter);
 
   app.get('/api/health', async (_req, res) => {
     try {

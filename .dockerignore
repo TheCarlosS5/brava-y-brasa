@@ -9,3 +9,6 @@ client/dist
 *.tsbuildinfo
 server/src/tests
 scripts
+
+**/.env
+**/.env.*

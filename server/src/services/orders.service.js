@@ -115,6 +115,22 @@ export async function getOrderById(id, conn = pool) {
   return hydrated;
 }
 
+function orderIntent(order) {
+  return JSON.stringify([
+    order.table_id,
+    order.customer_notes || null,
+    order.items.map(item => [item.menu_item_id, item.quantity, item.notes || null]),
+  ]);
+}
+
+async function replayOrder(id, userId, payload, conn = pool) {
+  const order = await getOrderById(id, conn);
+  if (order.waiter_id !== userId || orderIntent(order) !== orderIntent(payload)) {
+    throw new AppError('La clave de idempotencia ya está en uso', 409);
+  }
+  return order;
+}
+
 export async function createOrder(userId, payload, { idempotencyKey = null } = {}) {
   if (idempotencyKey) {
     const [existing] = await pool.query(
@@ -122,7 +138,7 @@ export async function createOrder(userId, payload, { idempotencyKey = null } = {
       [idempotencyKey]
     );
     if (existing[0]) {
-      return getOrderById(existing[0].id);
+      return replayOrder(existing[0].id, userId, payload);
     }
   } else {
     checkOrderBurstCooldown(userId, payload.table_id, payload.items);
@@ -137,7 +153,7 @@ export async function createOrder(userId, payload, { idempotencyKey = null } = {
           [idempotencyKey]
         );
         if (existingInTx[0]) {
-          return { order: await getOrderById(existingInTx[0].id, conn), deduplicated: true };
+          return { order: await replayOrder(existingInTx[0].id, userId, payload, conn), deduplicated: true };
         }
       }
 
@@ -265,7 +281,7 @@ export async function createOrder(userId, payload, { idempotencyKey = null } = {
         [idempotencyKey]
       );
       if (existing[0]) {
-        return getOrderById(existing[0].id);
+        return replayOrder(existing[0].id, userId, payload);
       }
     }
     throw err;

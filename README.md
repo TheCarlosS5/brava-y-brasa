@@ -45,6 +45,8 @@ npm run dev
 
 ### Despliegue con Docker Compose
 
+Configura `JWT_SECRET` (aleatorio, de al menos 32 caracteres), `DB_PASSWORD` y `MYSQL_ROOT_PASSWORD` con valores distintos en el entorno de Compose. En un volumen MySQL existente, crea primero el usuario `brava_app` con acceso a `restaurant_db` y configura su contraseña en `DB_PASSWORD`. Las variables de inicialización de MySQL solo se aplican a volúmenes nuevos.
+
 ```bash
 docker compose up --build -d
 ```

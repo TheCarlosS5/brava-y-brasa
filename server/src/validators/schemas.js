@@ -49,7 +49,7 @@ export function strictNumber(numberSchema = z.number()) {
 
 export const positiveIntParam = strictNumber(
   z
-    .number({ invalid_type_error: 'ID inválido' })
+    .number({ error: 'ID inválido' })
     .int('ID inválido')
     .min(1, 'ID inválido')
     .max(2147483647, 'ID fuera de rango')
@@ -120,7 +120,7 @@ export const menuItemSchema = z.object({
   description: cleanText(800, { minLen: 5, nullable: false }),
   price: strictNumber(
     z
-      .number({ invalid_type_error: 'Precio inválido' })
+      .number({ error: 'Precio inválido' })
       .positive('El precio debe ser mayor a 0')
       .max(9999.99, 'Precio fuera de rango')
       .refine(
@@ -130,7 +130,7 @@ export const menuItemSchema = z.object({
   ),
   prep_time_minutes: strictNumber(
     z
-      .number({ invalid_type_error: 'Tiempo inválido' })
+      .number({ error: 'Tiempo inválido' })
       .int('Debe ser un entero')
       .min(1, 'Mínimo 1 min')
       .max(180, 'Máximo 180 min')
@@ -152,7 +152,7 @@ export const tableSchema = z.object({
     .regex(/^[A-Za-z0-9][A-Za-z0-9\s\-_]{0,19}$/, 'Código de mesa inválido (alfanumérico, espacios, - o _)'),
   capacity: strictNumber(
     z
-      .number({ invalid_type_error: 'Capacidad inválida' })
+      .number({ error: 'Capacidad inválida' })
       .int('Capacidad debe ser entera')
       .min(1, 'Mínimo 1 persona')
       .max(20, 'Máximo 20 personas')
@@ -174,7 +174,7 @@ export const createOrderSchema = z.object({
         menu_item_id: positiveIntParam,
         quantity: strictNumber(
           z
-            .number({ invalid_type_error: 'Cantidad inválida' })
+            .number({ error: 'Cantidad inválida' })
             .int('Cantidad debe ser entera')
             .min(1, 'Cantidad mínima 1')
             .max(50, 'Máximo 50 por platillo')

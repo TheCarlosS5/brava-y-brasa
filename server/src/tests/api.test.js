@@ -189,11 +189,11 @@ test('5. Login rate limiting (IP) and per-email brute-force lockout return 429 +
   assert.ok(ipLimited.body.retryAfter > 0);
 });
 
-test('6. SSE single-use ticket, legacy token, and per-user connection cap', async () => {
+test('6. SSE single-use ticket, header authentication, and per-user connection cap', async () => {
   const noAuth = await request(app).get('/api/events');
   assert.equal(noAuth.status, 401);
 
-  const badToken = await request(app).get('/api/events?token=invalid.jwt.token');
+  const badToken = await request(app).get(`/api/events?token=${encodeURIComponent(waiterToken)}`);
   assert.equal(badToken.status, 401);
 
   const ticketRes = await request(app)
@@ -231,7 +231,7 @@ test('6. SSE single-use ticket, legacy token, and per-user connection cap', asyn
 
     // Second concurrent connection for same user hits SSE_MAX_PER_USER=1 -> 429
     const capRes = await fetch(
-      `http://127.0.0.1:${port}/api/events?token=${encodeURIComponent(waiterToken)}`
+      `http://127.0.0.1:${port}/api/events`, { headers: { Authorization: `Bearer ${waiterToken}` } }
     );
     assert.equal(capRes.status, 429);
     assert.ok(Number(capRes.headers.get('retry-after')) > 0);
@@ -369,6 +369,17 @@ test('8. Order invariants, idempotency, state machine, table reserved guard, and
     });
   assert.equal(okRes2.status, 201);
   assert.equal(okRes2.body.order.id, okRes1.body.order.id);
+
+  for (const [token, tableId] of [[waiterToken, 4], [adminToken, 3]]) {
+    const conflict = await request(app).post('/api/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', idemKey)
+      .send({ table_id: tableId, customer_notes: 'Sin albahaca', items: [
+        { menu_item_id: 1, quantity: 2, notes: 'Bien horneada' }, { menu_item_id: 13, quantity: 1 },
+      ] });
+    assert.equal(conflict.status, 409);
+    assert.equal(conflict.body.order, undefined);
+  }
 
   const orderId = okRes1.body.order.id;
 
